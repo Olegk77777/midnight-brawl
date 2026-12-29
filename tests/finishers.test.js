@@ -92,6 +92,7 @@ test('Каждый финал доходит до конца с одним гл�
    step(m,1);assert.equal(m.eventsLog.at(-1),'slam')
    step(m,f.end-f.impact-1)
    assert.equal(m.phase,'fatal');step(m,1)
+   assert.equal(m.phase,'celebrate');step(m,m.celebration.end)
    assert.equal(m.phase,'done')
    assert.equal(m.eventsLog.filter(e=>e==='out').length,1)
    assert.equal(m.eventsLog.filter(e=>e==='slam').length,1)
@@ -121,7 +122,8 @@ test('Без подтверждения за отведённое время о�
  const m=duel(1,0)
  step(m,255,L,0)
  assert.equal(m.phase,'ko');assert.equal(m.ending,null)
- step(m,160)
+ step(m,45)
+ assert.equal(m.phase,'celebrate');step(m,m.celebration.end)
  assert.equal(m.phase,'done');assert.equal(m.didFatal,false);assert.equal(m.winner,0)
 })
 

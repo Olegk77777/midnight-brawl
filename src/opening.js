@@ -1,5 +1,6 @@
 // Для обоих углов арены используем одну систему координат. Текст рисуется
 // отдельно, поэтому у второго бойца зеркально меняется только постановка.
+import {celebrations} from './celebration.js';
 import {brussels} from './brussels.js';
 import {altai} from './altai.js';
 import {garage} from './garage.js';
@@ -9,14 +10,16 @@ export const direction={...brussels,...altai,...garage,...kharkiv,...belfry};
 const X=320;
 export function makeOpening(tools){
  const {c,sprite,shadow,glow,sin,cos,pi,tau,clamp,hash,ease,G,line,ring,clip,obj,spray}=tools;
- return (a,scene,t,width,reduced,color)=>{
+ return (a,scene,t,width,reduced,color,wins)=>{
   const col=a.shadow?'#b490ff':color;
   const u=(from,to)=>clamp((t-from)/(to-from)),e=(from,to)=>ease(u(from,to));
   const arc=(from,to)=>sin(pi*u(from,to)),out=(from,to)=>1-(1-u(from,to))**3;
   const stride=[1,17,16,0][Math.floor(t/7)%4];
   const ready=[0,16,2,16][Math.floor((t+scene.index*5)/14)%4];
-  const scale=scene.relay?1:Math.min(1,width/1030+.04);
-  c.save();c.translate(scene.relay?a.x:640-a.face*width*.239,G);c.scale(a.face*scale,scale);c.translate(-X,-G);
+  const side=scene.podium?(a.i?-1:1):a.face;
+  const zoom=scene.podium?Math.min(width/787,1.09)*(reduced?1:.958+.042*e(0,scene.end)):1;
+  const scale=scene.podium?zoom:scene.relay?1:Math.min(1,width/1030+.04);
+  c.save();c.translate(scene.podium?640:scene.relay?a.x:640-a.face*width*.239,G-(scene.podium?7:0));c.scale(side*scale,scale);c.translate(-X,-G);
   // Конечный силуэт, тень и отражение сходятся в одной точке даже при смене ориентации.
   function figure(p,x,y,rot,size,alpha,dir,tint,mirror=false){
    if(size<=0||alpha<=0)return;
@@ -28,6 +31,7 @@ export function makeOpening(tools){
   }
   function hero(p,x=X,y=G,rot=0,size=1,alpha=1,dir=1,tint=''){
    if(size<=0||alpha<=0)return;
+   if(scene.podium&&!reduced&&y===G)size*=1+.005*sin(t*.109);
    const d=clamp((G-y)/410);
    if(p===0||p===16||p===2)y-=Math.max(0,sin(t*.117)*2.3);
    if(d<1){
@@ -88,8 +92,8 @@ export function makeOpening(tools){
   }
   glow(X,G-173,285,col,.135+.05*cos(t*.049),1.23);
   glow(X,G,277,col,.31,.1);
-  const draw=scene.relay?relays[a.id][scene.index]:direction[scene.key];
-  draw({...tools,t,col,X,u,e,arc,out,hero,ghost,hit,gust,shatter,flash,stride,ready,reduced});
+  const draw=scene.podium?celebrations[scene.key]:scene.relay?relays[a.id][scene.index]:direction[scene.key];
+  draw({...tools,t,col,X,side,wins,scene,u,e,arc,out,hero,ghost,hit,gust,shatter,flash,stride,ready,reduced});
   c.restore()
  }
 }

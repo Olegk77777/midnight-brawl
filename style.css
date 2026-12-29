@@ -118,7 +118,7 @@ h2{font-size:2.35cqw}
 }
 @media(pointer:coarse) and (min-aspect-ratio:1001/1000) and (max-aspect-ratio:21/10){
  .fighting #tools{top:calc(50% - 18.7 * var(--u));right:max(1vw,env(safe-area-inset-right))}
- .fighting[data-phase=intro] #tools{top:calc(50% - 27.6 * var(--u))}
+ .fighting[data-phase=intro] #tools,.fighting[data-phase=celebrate] #tools{top:calc(50% - 27.6 * var(--u))}
 }
 @media(max-aspect-ratio:1/1){
  #stage{width:100%;height:100%}
@@ -390,7 +390,7 @@ h2{font-size:2.35cqw}
  .home .choice{min-height:6.15cqh}
  .home .logo{top:min(31cqw,20.3cqh);width:min(84cqw,61cqh);left:50%;translate:-50% 0}
  .fighting[data-phase=finish] #touch,.fighting[data-phase=finish] #guide,.showcase #guide{display:none}
- .fighting[data-phase=fatal] #guide{top:calc(var(--base) + (100dvh - var(--base)) * .3);width:92%;font-size:min(5vw,3.6dvh)}
+ .fighting[data-phase=fatal] #guide,.fighting[data-phase=celebrate] #guide{top:calc(var(--base) + (100dvh - var(--base)) * .3);width:92%;font-size:min(5vw,3.6dvh)}
  #decision{width:94%;top:calc(var(--base) + 3dvh);bottom:max(4dvh,env(safe-area-inset-bottom));align-content:center;gap:1.3dvh 1.6vw}
  .finish-card{font-size:min(3.8vw,2.45dvh);min-height:min(11dvh,(100dvh - var(--base) - 11dvh) / 3);flex-direction:column;justify-content:center;padding:1.2dvh 0;text-align:center}
  .finish-card>span+span{padding:0 .45em;flex:none}
@@ -480,7 +480,7 @@ h2{font-size:2.35cqw}
 .walk-archive .active>span+span{background:linear-gradient(transparent,#7a0e07cd 54%,#7a0e07)}
 .walk-archive .fin-card i{top:5%;bottom:auto}
 @media(max-aspect-ratio:1/1){
- .archive h1{font-size:min(5.55cqw,4.8cqh);gap:.58em}
+ .archive h1{font-size:min(4.12cqw,3.65cqh);gap:.42em}
  .category{min-height:max(36px,6cqh)}
  .walk-archive .cuts{grid-template-columns:repeat(2,minmax(0,1fr));gap:1.34cqh 1.5cqw}
  .walk-archive .fin-card{height:14.53cqh;isolation:isolate;font-size:min(3.3cqw,2.45cqh)}
@@ -493,4 +493,15 @@ h2{font-size:2.35cqw}
  .walk-archive .fin-card .still{position:relative;top:0;translate:none;width:min(55%,25.15cqh);height:auto;mask-image:linear-gradient(90deg,#000 83%,transparent);-webkit-mask-image:linear-gradient(90deg,#000 83%,transparent)}
  .walk-archive .fin-card>span+span{position:static;background:none;padding:.24em .38em .24em .22em;font-size:.91em}
  .walk-archive .fin-card b{margin-bottom:.4em}
+}
+.win-still{background-image:url('assets/victories.webp');background-size:600% 500%}
+@media(min-aspect-ratio:1001/1000){
+ .win-archive .cuts{grid-template-columns:repeat(3,minmax(0,1fr));width:88cqw}
+ .win-archive .fin-card{font-size:1.58cqw}
+ .fighting[data-phase=celebrate] .skip{bottom:.8%;left:1%;right:auto;min-width:0;padding:.8em 1em}
+}
+@media(max-aspect-ratio:1/1){
+ .win-archive .fin-card{height:18.75cqh}
+ .fighting[data-phase=celebrate] #guide{left:4%;width:92%}
+ .fighting[data-phase=celebrate] .skip{bottom:.7%;font-size:2.45cqw;padding:1.17cqw 1.7cqw;right:2%}
 }

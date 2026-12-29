@@ -20,7 +20,7 @@ for(const rtt of [60,150,250,430]){
   const events=[[],[]],duels=[null,null],snapshot=[[],[]],queues=[[],[]];
   const receive=i=>(ev,p)=>{
    events[i].push(ev);
-   if(ev==='start')duels[i]=new Duel(p.a,p.b);
+   if(ev==='start')duels[i]=new Duel(p.a,p.b,()=>{},null,p.stage,p.entries,p.victories);
   };
   const host=new Link(null,receive(0)),guest=new Link(host.code,receive(1));
   const link=[host,guest],socket=[new EventEmitter(),new EventEmitter()];
@@ -111,9 +111,9 @@ test('Отправитель и гость видят приём, выбранн
  }
 })
 
-test('Ведущий выбирает выходы на обоих устройствах, в том числе при реванше',()=>{
- const calls=[],draws=[[1,5],[2,7]]
- const links=[new Link(null,(ev,p)=>{if(ev==='start')calls.push(p)},()=>draws.shift()),new Link('x',(ev,p)=>{if(ev==='start')calls.push(p)})]
+test('Ведущий выбирает выходы и победы на обоих устройствах, в том числе при реванше',()=>{
+ const calls=[],draws=[[1,5],[2,7]],wins=[[4,1],[5,0]]
+ const links=[new Link(null,(ev,p)=>{if(ev==='start')calls.push(p)},()=>draws.shift(),()=>wins.shift()),new Link('x',(ev,p)=>{if(ev==='start')calls.push(p)})]
  const wires=[new EventEmitter(),new EventEmitter()]
  try{
   wires.forEach((w,i)=>{
@@ -123,9 +123,11 @@ test('Ведущий выбирает выходы на обоих устрой�
   links[0].host(1,2);links[1].pick(3)
   assert.equal(links[1].round,1)
   for(const bad of [[1,-1],[5,8],{},[1],['2',0],null])wires[1].emit('data',['start',2,bad])
+  for(const bad of [[2,6],[0,-1],[1,'2'],[0,0,1],null])wires[1].emit('data',['start',2,[1,1],bad])
   assert.equal(links[1].round,1)
   links[0].rematch();links[1].rematch()
   assert.equal(links[1].round,2)
   assert.deepEqual(calls.map(p=>p.entries),[[1,5],[1,5],[2,7],[2,7]])
+  assert.deepEqual(calls.map(p=>p.victories),[[4,1],[4,1],[5,0],[5,0]])
  }finally{links.forEach(l=>l.close())}
 })

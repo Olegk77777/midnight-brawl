@@ -24,7 +24,8 @@ for(let id=0;id<4;id++){
  test('Финальный удар — '+cast[id].name,()=>{
    let m=play(id);m.wins[0]=1;m.f[1].hp=1;frames(m,26,P);
    assert.equal(m.phase,'finish');frames(m,35,0,S);assert.equal(m.phase,'finish');
-   frames(m,1,S);assert.equal(m.phase,'fatal');frames(m,380);
+   frames(m,1,S);assert.equal(m.phase,'fatal');frames(m,m.ending.end-m.time);
+   assert.equal(m.phase,'celebrate');frames(m,m.celebration.end);
    assert.equal(m.phase,'done');assert.equal(m.winner,0);assert(m.didFatal);
  });
 }
@@ -84,7 +85,8 @@ test('Мгновенное касание после нокаута засчит
  frames(m,1);frames(m,1,S);assert.equal(m.phase,'fatal');
  const n=play(0);n.wins[0]=1;n.f[1].hp=0;n.over();n.tick(S);frames(n,30);
  assert.equal(n.phase,'fatal');
- const j=play(0);j.wins[0]=1;j.f[1].hp=0;j.over();frames(j,430);
+ const j=play(0);j.wins[0]=1;j.f[1].hp=0;j.over();frames(j,300);
+ assert.equal(j.phase,'celebrate');frames(j,j.celebration.end);
  assert.equal(j.phase,'done');assert.equal(j.didFatal,false)
 });
 test('Компьютер может выполнить фаталити после последней атаки силой',()=>{

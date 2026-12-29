@@ -60,28 +60,28 @@ export const walks=rows.map((list,owner)=>list.map(([key,name,voice,at,...beats]
  key,name,owner,index,voice,quote:quotes[voice],at,beats,number:++n,end:156,entry:true
 })))
 export const openings=walks.flat()
-export const validArrivals=(pair,ids)=>Array.isArray(pair)&&pair.length===2&&ids.every((id,i)=>
- Number.isInteger(pair[i])&&pair[i]>=0&&pair[i]<walks[id].length)
+export const validArrivals=(pair,ids,pool=walks)=>Array.isArray(pair)&&pair.length===2&&ids.every((id,i)=>
+ Number.isInteger(pair[i])&&pair[i]>=0&&pair[i]<pool[id].length)
 
-function recent(history,id){
+function recent(history,id,pool){
  const a=history[id]
- return Array.isArray(a)?[...new Set(a.filter(k=>Number.isInteger(k)&&!!walks[id][k]))]:[]
+ return Array.isArray(a)?[...new Set(a.filter(k=>Number.isInteger(k)&&!!pool[id][k]))]:[]
 }
-export function noteArrival(history,f){
- const a=recent(history,f.owner)
- history[f.owner]=a.length===walks[f.owner].length?[f.index]:a.filter(i=>i!==f.index).concat(f.index)
+export function noteArrival(history,f,pool=walks){
+ const a=recent(history,f.owner,pool)
+ history[f.owner]=a.length===pool[f.owner].length?[f.index]:a.filter(i=>i!==f.index).concat(f.index)
 }
 // Сначала пробуем оба выбора на копии. Так Тень всегда выходит иначе, а пропуск
 // заставки до появления соперника оставляет его сцену в запасе.
-export function arrivals(ids,history={},random=Math.random){
+export function arrivals(ids,history={},random=Math.random,pool=walks){
  const draft={...history}
  return ids.map(id=>{
-  const a=recent(draft,id),last=walks[id][a.at(-1)]
-  const free=walks[id].filter(f=>a.length===walks[id].length?f!==last:!a.includes(f.index))
+  const a=recent(draft,id,pool),last=pool[id][a.at(-1)]
+  const free=pool[id].filter(f=>a.length===pool[id].length?f!==last:!a.includes(f.index))
   const fresh=free.filter(f=>f.voice!==last?.voice)
   const bag=fresh.length?fresh:free
   const f=bag[Math.floor(random()*bag.length)]
-  noteArrival(draft,f)
+  noteArrival(draft,f,pool)
   return f.index
  })
 }

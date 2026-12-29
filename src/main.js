@@ -1,7 +1,8 @@
-import {walks,openings} from './entries.js';
+import {openings} from './entries.js';
+import {victories} from './victories.js';
 import {Duel,bot,cast,fighters,L,U,R,D,S} from './combat.js';
 import {roster,library,handFor,packFinish} from './finishers.js';
-import {drawEntries,sawEntry,nextRelay,historyOfFights,progress,collect,sections,archiveView,reelCaption,choicesView} from './collection.js';
+import {drawEntries,sawEntry,nextRelay,historyOfFights,progress,collect,catalog,categories,drawVictories,sawVictory,archiveView,reelCaption,choicesView} from './collection.js';
 import {towers,newTour,restoreTour,winFloor,levelFor} from './towers.js';
 import {towersView,ladderView,padNames,sequence,moveList,bookView} from './book.js';
 import {loadArt,arena,render,embers,cue,animate,resize} from './arena.js';
@@ -100,7 +101,7 @@ function stopGame(){
 function home(){
  stopGame();link?.close();link=null;mode='';
  if(invite())history.replaceState(null,'',location.href.split('#')[0]);
- const list=[['Турнир',()=>start('tour')],['Быстрый бой',()=>start('solo')],['С другом',friends],['Как играть',help],['Фаталити и выходы',()=>archive()],['Настройки',()=>settings()]];
+ const list=[['Турнир',()=>start('tour')],['Быстрый бой',()=>start('solo')],['С другом',friends],['Как играть',help],['Галерея боёв',()=>archive()],['Настройки',()=>settings()]];
  page('home','<img class="logo" src="assets/logo.webp" alt="Бой курантов">'+items(list)+hint(mobile()?'НОВОГОДНИЙ ТУРНИР　•　2027':'<b>↑ ↓</b>  ВЫБОР　 <b>ENTER</b>  СТАРТ　 <b>M</b>  ЗВУК'),null,'home');
  bind('.choice',i=>list[i][1]())
 }
@@ -134,18 +135,18 @@ function help(){
  bind('.action',()=>book(help))
 }
 function archive(f=library[0]){
- const shelves=f.entry?walks:sections,index=f.owner??roster.length,list=shelves[index];
- page('archive',archiveView(index,mobile(),f.entry),home,'vault');
- panel.querySelector('.category[aria-pressed=false]').onclick=()=>{
-  sound.select();archive((f.entry?sections:walks)[f.owner??0][0])
- };
+ const category=catalog(f),{shelves}=category,index=f.owner??roster.length,list=shelves[index];
+ page('archive',archiveView(index,mobile(),category),home,'vault');
+ panel.querySelectorAll('.category').forEach((btn,i)=>btn.onclick=()=>{
+  if(categories[i]!==category){sound.select();archive(categories[i].shelves[f.owner??0][0])}
+ });
  bind('.fin-card',i=>preview(list[i]),null,list.indexOf(f));
  panel.querySelectorAll('.shelf').forEach((btn,i)=>btn.onclick=()=>{
   if(index!==i){sound.select();archive(shelves[i][0])}
  });
 }
 function playRelative(step){
- const all=reelItem.entry?openings:library;
+ const {all}=catalog(reelItem);
  preview(all[next(all,reelItem.number-1+step)])
 }
 async function preview(f){
@@ -165,9 +166,11 @@ async function preview(f){
  reelItem=f;reel.querySelector('.reel-caption').innerHTML=reelCaption(f);
  const actor=f.owner??((f.number-1)%4),place=f.stage??Math.min(4,actor);
  arena(place,blood);resize();bank=0;
- demo=new Duel(actor,(actor+2)%4,e=>cue(demo,e),null,place,f.entry?[f.index,0]:undefined);
+ demo=new Duel(actor,(actor+2)%4,e=>cue(demo,e),null,place,f.entry?[f.index,0]:undefined,f.podium?[f.index,0]:undefined);
  if(f.entry)return;
- demo.winner=0;demo.f[1].hp=0;demo.ending=f;demo.finishDelay=0;demo.didFatal=true;
+ demo.winner=0;demo.f[1].hp=0;
+ if(f.podium){demo.wins=[2,0];demo.celebrate();return}
+ demo.ending=f;demo.finishDelay=0;demo.didFatal=true;
  demo.set('fatal')
 }
 reel.querySelectorAll('[data-move]').forEach(b=>b.onclick=()=>playRelative(+b.dataset.move));
@@ -317,7 +320,7 @@ function ladder(rising=false){
  if(rising){sound.fx('gong',.42,1.3);sound.fx('whoosh',.54,.73)}
  bind('.action',()=>{checkpoint();launch()})
 }
-async function launch(entries){
+async function launch(entries,wins){
  loading=true;
  if(!ready){
   panel.innerHTML='<div class="loading">ЗАГРУЗКА АРЕНЫ…</div>';await asset;
@@ -325,12 +328,15 @@ async function launch(entries){
   if(failed){loading=false;menu('failure','Нет данных','Ошибка загрузки',[['Обновить',()=>location.reload()]],home);return}
  }
  loading=false;input.clear();input.twoPlayers(mode==='local');arena(stage,blood);sound.hush();
+ const floor=mode==='tour'?tour.floors[tour.leg]:null;
  const pair=mode==='net'?entries:drawEntries([p1,p2]);
+ const podium=mode==='net'?wins:drawVictories(floor?.kind==='relay'?[p1,p2,floor.partner]:[p1,p2]);
  paused=false;m=new Duel(p1,p2,e=>{
   if(e.type==='enter')sawEntry(m.entries[e.i]);
+  if(e.type==='celebrate')sawVictory(m.celebration);
   if(e.type==='arrive')m.tag=nextRelay(m.f[1].id);
   cue(m,e)
- },mode==='tour'?tour.floors[tour.leg]:null,stage,pair);bank=0;
+ },floor,stage,pair,podium);bank=0;
  decision.hidden=true;queuedChoice=null;
  const v=cast[link?.guest?p2:p1];
  $('#guide').innerHTML='<b>'+v.combo.toUpperCase()+'</b>　'+Array.from(v.chain,k=>k==='P'?'Рука':'Нога').join(' › ')+'<span>Сила　/　'+v.skill+'</span><small>Вперёд + Сила — Велосипед　•　↑ + Сила — Сокол</small>';
@@ -339,21 +345,25 @@ async function launch(entries){
 function refreshFight(){
  screen='game';shell.dataset.screen='game';$('#mute').style.display='';shell.className='fighting';choices=[];back=choose=null;
  resize();
- const intro=m.phase==='intro'||m.phase==='round';
+ const canSkip=['intro','round','celebrate'].includes(m.phase);
  shell.dataset.phase=m.phase;
- panel.className=intro&&mode!=='net'?'':'play';
+ panel.className=canSkip&&mode!=='net'?'':'play';
  panel.innerHTML=panel.className?'':'<button class="skip micro">Пропустить ›</button>';
  if(!panel.className)panel.querySelector('button').onclick=skip;
  decision.hidden=true;
  if(m.phase==='finish')revealHand();
  if(m.phase==='fatal')$('#guide').innerHTML='<b>'+fighters[m.f[m.winner].id].name.toUpperCase()+'</b><span>★　В боях　'+progress()+'</span>';
+ if(m.phase==='celebrate')$('#guide').innerHTML='<b>'+m.celebration.name.toUpperCase()+'</b><span>«'+m.celebration.quote+'»</span>';
  touch.hidden=!mobile()||m.phase!=='live'&&decision.hidden;
  $('#pause').hidden=false;
  $('#pause').innerHTML=mode==='net'?glyph('M5 5L19 19M5 19L19 5'):glyph('M8 4V20H9V4ZM15 4V20H16V4Z');
  $('#pause').setAttribute('aria-label',mode==='net'?'Выйти из дуэли':'Пауза');
 }
 function skip(){
- if(m&&mode!=='net'&&['intro','round'].includes(m.phase)){sound.hush();input.clear();m.skip();refreshFight()}
+ if(m&&mode!=='net'&&['intro','round','celebrate'].includes(m.phase)){
+  sound.hush();input.clear();m.skip();
+  if(m.phase==='done')result();else refreshFight()
+ }
 }
 function pause(auto=false){
  if(!m||screen!=='game')return;
@@ -423,8 +433,8 @@ function connect(token){
   }
   if(ev==='connected'){sound.ok();if(session.guest)waiting('Друг выбирает арену');else start('net')}
   if(ev==='choose'){p1=d;sound.say('select');pick(1)}
-  if(ev==='start'){p1=d.a;p2=d.b;stage=d.stage;launch(d.entries)}
- },drawEntries);
+  if(ev==='start'){p1=d.a;p2=d.b;stage=d.stage;launch(d.entries,d.victories)}
+ },drawEntries,drawVictories);
  link=session;session.open();
 }
 function onUI(code){
@@ -444,7 +454,9 @@ function onUI(code){
   return true
  }
  if(screen==='archive'&&(code==='KeyW'||code==='KeyP')){
-  panel.querySelector('.category[aria-pressed=false]').click();return true
+  const tabs=panel.querySelectorAll('.category');
+  const selected=[...tabs].findIndex(btn=>btn.getAttribute('aria-pressed')==='true');
+  tabs[next(tabs,selected+1)].click();return true
  }
  if(screen==='archive'&&(code==='ArrowLeft'||code==='ArrowRight')){
   const buttons=panel.querySelectorAll('.shelf');
@@ -514,7 +526,8 @@ function frame(now){
 let resized=false,stalled=0;
 window.addEventListener('resize',()=>{resized=true});
 if(invite())netMenu(invite());
-else if(location.hash==='#entries'){
- history.replaceState(null,'',location.href.split('#')[0]);archive(openings[0])
+else if(['#entries','#victories'].includes(location.hash)){
+ const item=location.hash==='#victories'?victories[0]:openings[0];
+ history.replaceState(null,'',location.href.split('#')[0]);archive(item)
 }else home();
 requestAnimationFrame(frame);

@@ -1,5 +1,6 @@
 // Сервер PeerJS только знакомит два браузера. В бою передаём кнопки с номером тика.
 // Никогда не запускаем сеть до явного выбора игроком режима по ссылке.
+import {pickVictories,validVictories} from './victories.js';
 import {arrivals,validArrivals} from './entries.js';
 import {library as finishers} from './finishers.js';
 let loading;
@@ -17,7 +18,8 @@ export function invite(){
 }
 const valid=id=>Number.isInteger(id)&&id>=0&&id<4;
 export class Link{
- constructor(token,change,draw=arrivals){
+ constructor(token,change,draw=arrivals,wins=pickVictories){
+  this.wins=wins;
   this.draw=draw;
   this.guest=!!token;this.change=change;this.closed=false;this.choices=[null,null];this.round=0;
   this.code=token||Array.from(crypto.getRandomValues(new Uint8Array(12)),x=>x.toString(16).padStart(2,'0')).join('');
@@ -26,7 +28,7 @@ export class Link{
  async open(){
   try{
    await library();if(this.closed)return;
-   const id='mid27v3-'+this.code;
+   const id='mid27v4-'+this.code;
    const p=this.peer=new Peer(this.guest?undefined:id,{secure:true,debug:0});
    this.timeout=setTimeout(()=>this.fail('Нет ответа от сервера связи.'),16000);
    p.on('error',e=>{
@@ -72,7 +74,7 @@ export class Link{
     this.choices[1]=a;this.begin()
    }
    if(op==='start'&&this.guest&&a===this.round+1&&this.choices.every(valid)&&
-      (b===undefined||validArrivals(b,this.choices)))this.start(a,b);
+      validArrivals(b,this.choices)&&validVictories(d,this.choices))this.start(a,b,d);
    if(op==='keys'&&a===this.round&&this.other&&Number.isInteger(b)&&b>=this.cursor&&b<this.cursor+120&&Number.isInteger(d)&&d>=0&&d<256*(finishers.length+1)&&(d<256||(d&128)))this.other.set(b,d);
    if(op==='again'&&this.round>0&&a===this.round){this.away=true;this.restart()}
    if(op==='quit')this.fail('Друг вышел из дуэли.')
@@ -80,16 +82,16 @@ export class Link{
  }
  host(id,stage){this.stage=stage;this.choices[0]=id;this.send(['host',id,stage])}
  pick(id){this.choices[1]=id;this.send(['guest',id])}
- // При повторном вызове ведущий выбирает новую пару. Старые приглашения
- // без этой пары тоже работают, тогда берём первые выходы обоих бойцов.
+ // Ведущий заранее выбирает оба комплекта. Чтение локальных звёзд
+ // на стороне гостя не должно менять ни последнюю реплику, ни длину боя.
  begin(){
-  const pair=this.draw(this.choices);
-  this.send(['start',this.round+1,pair]);this.start(this.round+1,pair)
+  const pair=this.draw(this.choices),wins=this.wins(this.choices);
+  this.send(['start',this.round+1,pair,wins]);this.start(this.round+1,pair,wins)
  }
- start(round,entries=[0,0]){
+ start(round,entries=[0,0],victories=[0,0]){
   this.round=round;this.cursor=0;this.sent=0;this.mine=new Map();this.other=new Map();this.again=this.away=false;
   this.window=Math.max(5,Math.min(22,Math.ceil((this.rtt||95)*.03)+4));this.pending=0;
-  this.change('start',{a:this.choices[0],b:this.choices[1],stage:this.stage,entries})
+  this.change('start',{a:this.choices[0],b:this.choices[1],stage:this.stage,entries,victories})
  }
  step(keys){
   if(!this.conn?.open)return null;

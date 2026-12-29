@@ -1,13 +1,24 @@
+import {victories,podiums,pickVictories,markVictory} from './victories.js';
 import {walks,openings,arrivals,noteArrival} from './entries.js';
 import {fighters} from './combat.js';
 import {roster,arenas,library,remember} from './finishers.js';
 
-const entryStore='midnight.entries';
-let visits={};
-try{
- const data=JSON.parse(localStorage.getItem(entryStore));
- if(data&&typeof data==='object'&&!Array.isArray(data))visits=data
-}catch{}
+function readRecord(key){
+ try{
+  const data=JSON.parse(localStorage.getItem(key));
+  if(data&&typeof data==='object'&&!Array.isArray(data))return data
+ }catch{}
+ return {}
+}
+const entryStore='midnight.entries',winStore='midnight.victories';
+const visits=readRecord(entryStore),wins=readRecord(winStore);
+export const drawVictories=ids=>pickVictories(ids,wins);
+export function sawVictory(f){
+ markVictory(wins,f);
+ if(!Array.isArray(wins.seen))wins.seen=[];
+ if(!wins.seen.includes(f.key))wins.seen.push(f.key);
+ try{localStorage.setItem(winStore,JSON.stringify(wins))}catch{}
+}
 export const drawEntries=ids=>arrivals(ids,visits);
 // В парном карауле бой уже начат. Для коротких смен отдельная очередь без звёзд.
 export function nextRelay(id){
@@ -24,14 +35,10 @@ export function sawEntry(f){
  try{localStorage.setItem(entryStore,JSON.stringify(visits))}catch{}
 }
 const store='midnight.endings';
-let record={};
-try{
- const data=JSON.parse(localStorage.getItem(store));
- if(data&&typeof data==='object'&&!Array.isArray(data))record=data
-}catch{}
+const record=readRecord(store);
 export const historyOfFights=record;
 const known=f=>{
- const seen=(f.entry?visits:record).seen;
+ const seen=(f.podium?wins:f.entry?visits:record).seen;
  return Array.isArray(seen)&&seen.includes(f.key)
 };
 export const progress=()=>library.filter(known).length+' / '+library.length;
@@ -39,12 +46,19 @@ export function collect(f){
  remember(record,f);
  try{localStorage.setItem(store,JSON.stringify(record))}catch{}
 }
-export const sections=[...roster,arenas];
+const sections=[...roster,arenas];
+export const categories=[
+ {name:'Фаталити',shelves:sections,all:library,style:''},
+ {name:'Выходы',shelves:walks,all:openings,style:' walk-archive'},
+ {name:'Победы',shelves:podiums,all:victories,style:' walk-archive win-archive'}
+];
+export const catalog=f=>categories[f.podium?2:f.entry?1:0];
 const groups=fighters.map(f=>f.name).concat('Арены');
 const number=n=>String(n).padStart(2,'0');
 const star=f=>known(f)?'<i aria-label="Было в бою">★</i>':'';
 function frame(f){
  const n=f.number-1;
+ if(f.podium)return '<span class="still win-still" style="background-position:'+(n%6/5*100)+'% '+(Math.floor(n/6)/4*100)+'%"></span>';
  if(f.entry)return '<span class="still walk-still" style="background-position:'+(n%8/7*100)+'% '+(Math.floor(n/8)/4*100)+'%"></span>';
  return '<span class="still" style="background-position:'+(n%13/12*100)+'% '+(Math.floor(n/13)/4*100)+'%"></span>'
 }
@@ -57,19 +71,19 @@ export function choicesView(hand,key){
  });
  return cards.join('')+'<button data-choice="0" class="random">'+(touch?'Добить':key)+'　•　Наугад</button>'
 }
-export function archiveView(index,touch,entry=false){
- const shelves=entry?walks:sections,list=shelves[index];
+export function archiveView(index,touch,category){
+ const {shelves,all,style}=category,list=shelves[index];
  const tabs=groups.slice(0,shelves.length).map((s,i)=>'<button class="shelf" aria-pressed="'+(i===index)+'">'+
   '<img src="assets/'+(i<6?'face'+i:'stage4')+'.webp" alt=""><span>'+s+'</span></button>').join('');
  const cards=list.map(f=>'<button class="fin-card">'+frame(f)+'<span><b>'+
   (f.owner===undefined?fighters[f.stage].home:'№ '+number(f.number))+'</b>'+f.name+'</span>'+star(f)+'</button>').join('');
  const tip=touch?'Коснись кадра, чтобы посмотреть':'← →　Раздел　　 ↑ ↓　Сцена　　 Enter　Смотреть　　 W　Сменить каталог';
- const counter=entry?openings.filter(known).length+' / '+openings.length:progress();
- const selector=['Фаталити','Выходы'].map((title,i)=>'<button class="category" aria-pressed="'+(i===+entry)+'">'+title+'</button>').join('');
- return '<div class="archive'+(entry?' walk-archive':'')+'"><header><h1>'+selector+'</h1><div class="micro">★ В боях　'+counter+'</div></header>'+
+ const counter=all.filter(known).length+' / '+all.length;
+ const selector=categories.map(item=>'<button class="category" aria-pressed="'+(item===category)+'">'+item.name+'</button>').join('');
+ return '<div class="archive'+style+'"><header><h1>'+selector+'</h1><div class="micro">★ В боях　'+counter+'</div></header>'+
   '<nav>'+tabs+'</nav><div class="cuts">'+cards+'</div><footer>'+tip+'</footer></div>'
 }
 export function reelCaption(f){
  const label=f.owner===undefined?'Арена　/　'+fighters[f.stage].home:groups[f.owner];
- return '<b>'+number(f.number)+' / '+(f.entry?openings:library).length+'</b>　'+label+'<span>'+f.name+'</span>'
+ return '<b>'+number(f.number)+' / '+catalog(f).all.length+'</b>　'+label+'<span>'+f.name+'</span>'
 }

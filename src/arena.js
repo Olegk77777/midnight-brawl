@@ -1,7 +1,7 @@
 import {fighters as cast,clamp} from './combat.js';
 import {makeCinema} from './cinema.js';
 import {atlas} from './atlas.js';
-import {fx,say,battle,entryFx} from './sound.js';
+import {fx,say,battle,entryFx,cheer,hush} from './sound.js';
 
 const game=document.querySelector('#game'),c=game.getContext('2d',{alpha:false});
 const ash=document.querySelector('#ash').getContext('2d');
@@ -166,6 +166,11 @@ export function cue(m,e){
    battle(.29);break;
   case 'taunt':say('stop');break;
   case 'ko':battle(.28);fx('gong',.69,.86);break;
+  case 'celebrate':
+   shake=pop=airFrame=0;particles=[];stains=[];rays=[];trail=[];toast=[];
+   hush();battle(.19);break;
+  case 'cheerVoice':cheer(m.celebration,a.shadow);break;
+  case 'cheerSound':entryFx(e.beat,0);break;
   case 'victory':say(a.hp===100?'perfect':ch.winCue||'win'+a.id,0,a.id>=4||a.shadow);break;
   case 'done':battle(.15);break;
  }
@@ -324,7 +329,10 @@ function drawActor(a,m){
  }else if(s==='finish'){
   p=win?16:((t/32|0)%2?19:22)
  }else if(s==='ko'||s==='done'){
-  p=win?(t<28?16:15):(m.tied?22:t<12?13:t<21?22:14)
+  if(win){
+   const gesture=[[8,9,15],[3,22,16],[6,21,15],[8,23,15],[23,9,15],[21,23,16]][a.id];
+   p=t<17?16:gesture[t<26?0:t<53?1:2]
+  }else p=m.tied?22:t<12?13:t<21?22:14
  }else if(a.throwTime){rot=-(41-a.throwTime)*tau/41}
  else if(a.freeze)tint='#76ecffc9';
  else if(a.flash>3)tint='#ffda9477';
@@ -372,7 +380,7 @@ function clock(x,y,r,t){
  c.rotate(Math.min(1,t/84)*tau);
  poly([[0,40],[8,-3],[0,-r*.94],[-8,-3]],cream,gold,3);c.restore()
 }
-const {finale,entrance}=makeCinema({c,img,sprite,shadow,glow,grad,rect,line,poly,bolt,ice,clock});
+const {finale,entrance}=makeCinema({c,img,sprite,shadow,glow,grad,rect,line,poly,bolt,ice,clock,text});
 // Линии импульса привязаны к активным кадрам и меняют направление вместе с бойцом.
 function attackLight(a,x,y,col,t){
  const m=a.move,q=m.t-m.wind;
@@ -504,10 +512,55 @@ function hud(m,mode,controls){
  text(String(seconds).padStart(2,'0'),640,62,49,seconds<11?red:cream,'center','Rus',2);
  text('РАУНД '+m.round,640,116,12,gold,'center','Pix',2);
 }
+// Вставка после поединка. Портрет и рамка идут за тем же углом, что и победитель.
+// Надписи остаются читаемыми при зеркальной постановке и в узком кадре.
+function podium(m){
+ const a=m.f[m.winner],v=cast[a.id],scene=m.celebration,t=m.time,side=a.i?-1:1;
+ const col=a.shadow?'#ba90ff':v.color,portrait=img['face'+a.id],r=width/2;
+ const show=reduced?1:1-(1-clamp(t/24))**3;
+ c.save();c.translate(640,0);c.scale(side,1);
+ const left=-r-(1-show)*r*.45,edge=left+width*.32;
+ c.save();c.beginPath();c.moveTo(left,0);c.lineTo(edge+90,0);c.lineTo(edge-58,610);c.lineTo(left,610);c.closePath();c.clip();
+ const pw=width*.34,ph=pw*portrait.naturalHeight/portrait.naturalWidth;
+ c.globalAlpha=show*(a.shadow?.37:.75);
+ c.drawImage(portrait,left,Math.max(0,264-ph*.39),pw,ph);
+ c.globalAlpha=1;rect(left,0,pw,620,grad(0,60,550,['#0a081176',col+'17','#06050bee']));
+ c.restore();
+ line(edge+90,0,edge-58,610,col+'9a',3);
+ line(edge+101,0,edge-47,610,col+'4c',1);
+ glow(edge,344,231,col,.18,1.3);
+ rect(-r,0,width,217,grad(0,0,217,['#040409','#08050dda','#07050800']));
+ c.restore();
+ entrance(a,scene,t,width,reduced,col,m.wins);
+ rect(0,566,1280,154,grad(0,566,154,['#05040a00','#05040af2','#040407']));
+ const name=a.shadow?'ТЕНЬ ПОБЕДИЛА':v.name.toUpperCase()+' ПОБЕДИЛ';
+ c.save();
+ // В мобильном WebKit полупрозрачный шрифт с обводкой иногда пропадает.
+ // Заголовок влетает сверху, а реплика появляется за три кадра до голоса.
+ const size=Math.min(67,(width-144)/(.78*name.length)),y=64-(1-show)*21;
+ rect(0,0,1280,154,grad(0,0,154,['#040309a8','#0504098c','#04020700']));
+ text(name,640,y+5,size,'#6c0f09','center','Rus',6,.1);
+ text(name,640,y,size,['#fff7ce','#ffdf91','#c98330','#ffe096','white'],'center','Rus',2,.1);
+ const label=scene.name.toUpperCase(),half=Math.min(width*.39,310),gap=(label.length+2)*9;
+ text(label,640,119,18,cream,'center','Pix',3);
+ for(const d of [-1,1])line(640+d*gap,118,640+d*half,118,col,2);
+ c.restore();
+ if(t<scene.at-3)return;
+ const quote='«'+scene.quote+'»';
+ c.save();
+ c.font='36px Rus, sans-serif';
+ const point=Math.min(36,36*(width-74)/Math.max(1,c.measureText(quote).width));
+ text(quote,640,611,point,cream,'center','Rus',4,.035);
+ c.restore()
+}
 export function render(m,mode,controls,touch,roomSide=0){
  const location=stage===4&&m.floor?.kind==='clock'?cast[5]:cast[stage];
  const t=m.time,s=m.phase,focus=s==='fatal'?.58+.12*clamp(t/61):s==='finish'?.54:s==='intro'?.17:0;
- c.save();c.translate(width/2-640,0);c.save();
+ c.save();c.translate(width/2-640,0);
+ if(s==='celebrate'){
+  background(m.clock,.53,0);podium(m);c.restore();return
+ }
+ c.save();
  // На узком экране камера приближается между ударами и отъезжает, если бойцы расходятся.
  const combat=s!=='intro'&&s!=='fatal'&&s!=='done',delta=Math.abs(m.f[0].x-m.f[1].x);
  // Верхние 125 пикселей заняты шкалами, нижние 50 — командами.
@@ -577,7 +630,7 @@ export function render(m,mode,controls,touch,roomSide=0){
   rect(484,294,312*(1-t/255),7,red);
  }else if(s==='ko'){
   headline(m.tied?'НИЧЬЯ':m.frames<=0?'ВРЕМЯ!':'НОКАУТ',240,81,true);
-  if(!m.tied&&t>=27)text('«'+(m.f[m.winner].hp===100?'Чистая победа!':cast[m.f[m.winner].id].out)+'»',640,647,29)
+  if(!m.tied&&m.wins[m.winner]<2&&t>=27)text('«'+(m.f[m.winner].hp===100?'Чистая победа!':cast[m.f[m.winner].id].out)+'»',640,647,29)
  }else if(s==='fatal'&&t>=m.ending.title){
   const v=clamp((t-m.ending.title)/10);
   c.save();c.globalAlpha=reduced?1:v;

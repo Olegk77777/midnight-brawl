@@ -1,9 +1,10 @@
+import {victoryCues} from './victorycues.js';
 import {cues} from './cues.js';
 
 // Мелодия и ритм взяты из одной петли. Оба источника идут от одного времени.
 let ctx,master,music,rhythm,echo,voice,started=false,muted=false,mix=0,lastLine=0,resting=false;
 const buffers={},sounds=new Set(),introSounds=new Set();
-const files={sound:'sound.mp3',night:'night.flac',fight:'fight.flac'};
+const files={sound:'sound.mp3',victories:'victories.mp3',night:'night.flac',fight:'fight.flac'};
 const requests={};
 async function fetchAudio(key,file){
  for(let retry=0;retry<3;retry++){
@@ -59,9 +60,11 @@ export function battle(level){
 }
 export function rest(v){resting=v;if(ctx)(v?ctx.suspend():ctx.resume()).catch(()=>{})}
 function play(key,level,rate,pan,speech,metal=false){
- if(!ctx||!buffers.sound||!cues[key]||muted)return;
- let [start,length]=cues[key];
- const s=ctx.createBufferSource(),g=ctx.createGain();s.buffer=buffers.sound;s.playbackRate.value=rate;
+ const win=typeof key==='number',buffer=win?buffers.victories:buffers.sound;
+ const cue=win?victoryCues[key]:cues[key];
+ if(!ctx||!buffer||!cue||muted)return;
+ const [start,length]=cue;
+ const s=ctx.createBufferSource(),g=ctx.createGain();s.buffer=buffer;s.playbackRate.value=rate;
  g.gain.value=level;
  s.connect(g);
  if(ctx.createStereoPanner&&pan){const p=ctx.createStereoPanner();p.pan.value=pan;g.connect(p).connect(master)}
@@ -93,6 +96,16 @@ export function say(key,delay=0,metal=false,entry=false){
   else play(key,1.07,match?[.915,.99,1.035,.975][+match[1]]:key==='year'?1:.865,0,true)
  }
  if(delay)setTimeout(call,delay*1000);else call()
+}
+// На медленной сети сохраняем синхрон с жестом. Субтитр не зависит от загрузки.
+export function cheer(scene,shadow){
+ const n=++lastLine,start=performance.now(),metal=scene.owner>=4||shadow;
+ function begin(){
+  if(n!==lastLine||muted||!ctx)return;
+  if(!buffers.victories&&performance.now()-start<160){setTimeout(begin,30);return}
+  play(scene.voice,metal?.84:1.1,scene.rate,0,true,metal)
+ }
+ begin()
 }
 export function hush(){
  for(const source of introSounds)source.stop();

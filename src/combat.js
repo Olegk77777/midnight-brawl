@@ -1,3 +1,4 @@
+import {podiums} from './victories.js';
 import {walks} from './entries.js';
 import {roster,findFinish} from './finishers.js';
 // Симуляция на 60 тиков в секунду. Отрисовка и звук не меняют правила боя.
@@ -118,8 +119,9 @@ function enqueue(f,now,press){
  f.pending.push({key,dirs:now&15,jump,ttl:22+f.pending.length*17})
 }
 export class Duel{
- constructor(a,b,emit=()=>{},floor=null,stage=floor?.stage??0,pair=[0,0]){
+ constructor(a,b,emit=()=>{},floor=null,stage=floor?.stage??0,pair=[0,0],victories=[0,0]){
   this.entries=[walks[a][pair[0]],walks[b][pair[1]]];
+  this.victoryIds=victories;this.celebration=null;
   this.stage=stage;this.ending=null;this.tag=0;
   this.floor=floor;this.f=[body(a,0),body(b,1)];this.phase='intro';this.time=0;this.round=1;this.frames=3600;this.wins=[0,0];this.winner=-1;
   this.stop=0;this.shots=[];this.didFatal=false;this.confirmed=false;this.emit=emit;this.eventsLog=[];this.clock=0;this.tied=false;
@@ -137,7 +139,15 @@ export class Duel{
  }
  event(type,i=0,extra={}){this.eventsLog.push(type);this.emit({type,i,...extra})}
  set(phase){this.phase=phase;this.time=0;this.event(phase,this.winner)}
- skip(){if(this.phase==='intro'||this.phase==='round'){this.set('live');this.f.forEach(a=>{a.pending=[];a.held=0})}}
+ skip(){
+  if(this.phase==='celebrate')this.set('done');
+  else if(this.phase==='intro'||this.phase==='round'){this.set('live');this.f.forEach(a=>{a.pending=[];a.held=0})}
+ }
+ celebrate(){
+  const slot=this.winner===1&&this.second?2:this.winner;
+  this.celebration=podiums[this.f[this.winner].id][this.victoryIds[slot]??0];
+  this.set('celebrate')
+ }
  next(){
   this.round=1+this.wins[0]+this.wins[1];this.frames=3600;this.winner=-1;
   this.f=this.f.map((a,i)=>body(i===1&&this.floor?this.floor.foe:a.id,i,a.best,Math.round(a.rage*.5)));
@@ -203,11 +213,22 @@ export class Duel{
     if(this.ending.sounds.some(beat=>beat[0]===this.time))this.event('beat',this.winner);
     if(this.time===this.ending.impact)this.event('slam',this.winner);
     if(this.time===this.ending.out)this.event('out',this.winner);
-    if(this.time>=this.ending.end)this.set('done');
+    if(this.time>=this.ending.end)this.celebrate();
     return;
+   case 'celebrate':{
+    const f=this.celebration;
+    if(this.time===f.at)this.event('cheerVoice',this.winner);
+    for(const beat of f.beats)if(beat[0]===this.time)this.event('cheerSound',this.winner,{beat});
+    if(this.time>=f.end)this.set('done');
+    return
+   }
    case 'ko':
+    if(!this.tied&&this.wins[this.winner]===2){
+     if(this.time===42)this.celebrate();
+     return
+    }
     if(this.time===27&&!this.tied)this.event('victory',this.winner);
-    if(this.time>=160){if(this.wins.includes(2))this.set('done');else this.next()}
+    if(this.time>=160)this.next()
     return;
   }
   if(this.stop>0){this.stop--;return}
