@@ -1,6 +1,7 @@
+import {walks,openings} from './entries.js';
 import {Duel,bot,cast,fighters,L,U,R,D,S} from './combat.js';
 import {roster,library,handFor,packFinish} from './finishers.js';
-import {historyOfFights,progress,collect,sections,archiveView,reelCaption,choicesView} from './collection.js';
+import {drawEntries,sawEntry,nextRelay,historyOfFights,progress,collect,sections,archiveView,reelCaption,choicesView} from './collection.js';
 import {towers,newTour,restoreTour,winFloor,levelFor} from './towers.js';
 import {towersView,ladderView,padNames,sequence,moveList,bookView} from './book.js';
 import {loadArt,arena,render,embers,cue,animate,resize} from './arena.js';
@@ -9,7 +10,7 @@ import * as input from './input.js';
 import {Link,invite} from './link.js';
 const $=s=>document.querySelector(s),shell=$('#shell'),panel=$('#panel'),touch=$('#touch');
 const decision=$('#decision'),reel=$('#reelTools');
-let demo=null,autoplay=false,queuedChoice=null;
+let demo=null,reelItem=null,autoplay=false,queuedChoice=null;
 const heldPower=[false,false];
 const next=(arr,i)=>((i%arr.length)+arr.length)%arr.length;
 let screen='',choices=[],focus=0,choose=null,back=null,m=null,mode='',paused=false;
@@ -99,7 +100,7 @@ function stopGame(){
 function home(){
  stopGame();link?.close();link=null;mode='';
  if(invite())history.replaceState(null,'',location.href.split('#')[0]);
- const list=[['Турнир',()=>start('tour')],['Быстрый бой',()=>start('solo')],['С другом',friends],['Как играть',help],['Фаталити',()=>archive()],['Настройки',()=>settings()]];
+ const list=[['Турнир',()=>start('tour')],['Быстрый бой',()=>start('solo')],['С другом',friends],['Как играть',help],['Фаталити и выходы',()=>archive()],['Настройки',()=>settings()]];
  page('home','<img class="logo" src="assets/logo.webp" alt="Бой курантов">'+items(list)+hint(mobile()?'НОВОГОДНИЙ ТУРНИР　•　2027':'<b>↑ ↓</b>  ВЫБОР　 <b>ENTER</b>  СТАРТ　 <b>M</b>  ЗВУК'),null,'home');
  bind('.choice',i=>list[i][1]())
 }
@@ -133,16 +134,19 @@ function help(){
  bind('.action',()=>book(help))
 }
 function archive(f=library[0]){
- const index=f.owner??roster.length,list=sections[index];
- page('archive',archiveView(index,mobile()),home,'vault');
+ const shelves=f.entry?walks:sections,index=f.owner??roster.length,list=shelves[index];
+ page('archive',archiveView(index,mobile(),f.entry),home,'vault');
+ panel.querySelector('.category[aria-pressed=false]').onclick=()=>{
+  sound.select();archive((f.entry?sections:walks)[f.owner??0][0])
+ };
  bind('.fin-card',i=>preview(list[i]),null,list.indexOf(f));
  panel.querySelectorAll('.shelf').forEach((btn,i)=>btn.onclick=()=>{
-  if(index!==i){sound.select();archive(sections[i][0])}
+  if(index!==i){sound.select();archive(shelves[i][0])}
  });
 }
 function playRelative(step){
- const f=demo.ending;
- preview(library[next(library,f.number-1+step)])
+ const all=reelItem.entry?openings:library;
+ preview(all[next(all,reelItem.number-1+step)])
 }
 async function preview(f){
  // Отдельный бой для просмотра. На башни, серию личных приёмов и звёзды он не влияет.
@@ -155,13 +159,14 @@ async function preview(f){
  // Между сценами сохраняем сами кнопки, включая фокус и ещё не отпущенное касание.
  if(demo)sound.hush();
  else{
-  page('reel','',()=>archive(demo.ending),'fighting showcase');
+  page('reel','',()=>archive(reelItem),'fighting showcase');
   reel.hidden=false;setAuto(false)
  }
- reel.querySelector('.reel-caption').innerHTML=reelCaption(f);
+ reelItem=f;reel.querySelector('.reel-caption').innerHTML=reelCaption(f);
  const actor=f.owner??((f.number-1)%4),place=f.stage??Math.min(4,actor);
  arena(place,blood);resize();bank=0;
- demo=new Duel(actor,(actor+2)%4,e=>cue(demo,e),null,place);
+ demo=new Duel(actor,(actor+2)%4,e=>cue(demo,e),null,place,f.entry?[f.index,0]:undefined);
+ if(f.entry)return;
  demo.winner=0;demo.f[1].hp=0;demo.ending=f;demo.finishDelay=0;demo.didFatal=true;
  demo.set('fatal')
 }
@@ -173,12 +178,12 @@ function setAuto(value){
  $('#autoReel').setAttribute('aria-pressed',autoplay)
 }
 function playDemo(dt){
- if(demo.time>=demo.ending.end-1&&!autoplay&&!resized)return;
+ if(demo.time>=reelItem.end-1&&!autoplay&&!resized)return;
  if(resized){resize();resized=false}
  bank+=dt;
  while(bank>=1000/60){
   bank-=1000/60;
-  if(demo.time>=demo.ending.end-1){
+  if(demo.time>=reelItem.end-1){
    if(autoplay){playRelative(1);return}
    bank=0;break
   }
@@ -312,7 +317,7 @@ function ladder(rising=false){
  if(rising){sound.fx('gong',.42,1.3);sound.fx('whoosh',.54,.73)}
  bind('.action',()=>{checkpoint();launch()})
 }
-async function launch(){
+async function launch(entries){
  loading=true;
  if(!ready){
   panel.innerHTML='<div class="loading">ЗАГРУЗКА АРЕНЫ…</div>';await asset;
@@ -320,7 +325,12 @@ async function launch(){
   if(failed){loading=false;menu('failure','Нет данных','Ошибка загрузки',[['Обновить',()=>location.reload()]],home);return}
  }
  loading=false;input.clear();input.twoPlayers(mode==='local');arena(stage,blood);sound.hush();
- paused=false;m=new Duel(p1,p2,e=>cue(m,e),mode==='tour'?tour.floors[tour.leg]:null,stage);bank=0;
+ const pair=mode==='net'?entries:drawEntries([p1,p2]);
+ paused=false;m=new Duel(p1,p2,e=>{
+  if(e.type==='enter')sawEntry(m.entries[e.i]);
+  if(e.type==='arrive')m.tag=nextRelay(m.f[1].id);
+  cue(m,e)
+ },mode==='tour'?tour.floors[tour.leg]:null,stage,pair);bank=0;
  decision.hidden=true;queuedChoice=null;
  const v=cast[link?.guest?p2:p1];
  $('#guide').innerHTML='<b>'+v.combo.toUpperCase()+'</b>　'+Array.from(v.chain,k=>k==='P'?'Рука':'Нога').join(' › ')+'<span>Сила　/　'+v.skill+'</span><small>Вперёд + Сила — Велосипед　•　↑ + Сила — Сокол</small>';
@@ -413,8 +423,8 @@ function connect(token){
   }
   if(ev==='connected'){sound.ok();if(session.guest)waiting('Друг выбирает арену');else start('net')}
   if(ev==='choose'){p1=d;sound.say('select');pick(1)}
-  if(ev==='start'){p1=d.a;p2=d.b;stage=d.stage;launch()}
- });
+  if(ev==='start'){p1=d.a;p2=d.b;stage=d.stage;launch(d.entries)}
+ },drawEntries);
  link=session;session.open();
 }
 function onUI(code){
@@ -432,6 +442,9 @@ function onUI(code){
   if(enter)playRelative(0);
   if(code==='KeyP')setAuto(!autoplay);
   return true
+ }
+ if(screen==='archive'&&(code==='KeyW'||code==='KeyP')){
+  panel.querySelector('.category[aria-pressed=false]').click();return true
  }
  if(screen==='archive'&&(code==='ArrowLeft'||code==='ArrowRight')){
   const buttons=panel.querySelectorAll('.shelf');
@@ -500,5 +513,8 @@ function frame(now){
 }
 let resized=false,stalled=0;
 window.addEventListener('resize',()=>{resized=true});
-if(invite())netMenu(invite());else home();
+if(invite())netMenu(invite());
+else if(location.hash==='#entries'){
+ history.replaceState(null,'',location.href.split('#')[0]);archive(openings[0])
+}else home();
 requestAnimationFrame(frame);

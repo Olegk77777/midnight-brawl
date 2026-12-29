@@ -2,7 +2,7 @@ import {cues} from './cues.js';
 
 // Мелодия и ритм взяты из одной петли. Оба источника идут от одного времени.
 let ctx,master,music,rhythm,echo,voice,started=false,muted=false,mix=0,lastLine=0,resting=false;
-const buffers={},sounds=new Set();
+const buffers={},sounds=new Set(),introSounds=new Set();
 const files={sound:'sound.mp3',night:'night.flac',fight:'fight.flac'};
 const requests={};
 async function fetchAudio(key,file){
@@ -79,11 +79,11 @@ function play(key,level,rate,pan,speech,metal=false){
   const t=ctx.currentTime;
   music.gain.cancelScheduledValues(t);music.gain.setTargetAtTime(.23,t,.04);music.gain.setTargetAtTime(.47,t+length/rate,.18);
  }
- sounds.add(s);s.onended=()=>{sounds.delete(s);if(voice===s)voice=null};
+ sounds.add(s);s.onended=()=>{sounds.delete(s);introSounds.delete(s);if(voice===s)voice=null};
  s.start(0,start,length);return s
 }
-export function say(key,delay=0,metal=false){
- if(!metal&&!delay&&voice&&key.startsWith('super'))return;
+export function say(key,delay=0,metal=false,entry=false){
+ if(!entry&&!metal&&!delay&&voice&&key.startsWith('super'))return;
  const n=++lastLine,begin=performance.now();
  function call(){
   if(n!==lastLine||muted||!ctx)return;
@@ -95,10 +95,16 @@ export function say(key,delay=0,metal=false){
  if(delay)setTimeout(call,delay*1000);else call()
 }
 export function hush(){
+ for(const source of introSounds)source.stop();
+ introSounds.clear();
  lastLine++;if(voice){voice.stop();voice=null}
  if(music){const t=ctx.currentTime;music.gain.cancelScheduledValues(t);music.gain.setTargetAtTime(.47,t,.08)}
 }
 export const fx=(key,vol=.72,rate=1,pan=0)=>play(key,vol,rate,pan,false);
+export function entryFx([,key,level,rate],pan){
+ const source=fx(key,level,rate,pan);
+ if(source)introSounds.add(source)
+}
 export const select=()=>fx('guard',.27,1.93);
 export const ok=()=>{fx('punch',.58,1.07);fx('guard',.38,1.05)};
 export const audioState=()=>[...Object.keys(buffers),ctx?.state,started];

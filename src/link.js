@@ -1,5 +1,6 @@
 // Сервер PeerJS только знакомит два браузера. В бою передаём кнопки с номером тика.
 // Никогда не запускаем сеть до явного выбора игроком режима по ссылке.
+import {arrivals,validArrivals} from './entries.js';
 import {library as finishers} from './finishers.js';
 let loading;
 function library(){
@@ -16,7 +17,8 @@ export function invite(){
 }
 const valid=id=>Number.isInteger(id)&&id>=0&&id<4;
 export class Link{
- constructor(token,change){
+ constructor(token,change,draw=arrivals){
+  this.draw=draw;
   this.guest=!!token;this.change=change;this.closed=false;this.choices=[null,null];this.round=0;
   this.code=token||Array.from(crypto.getRandomValues(new Uint8Array(12)),x=>x.toString(16).padStart(2,'0')).join('');
   this.url=location.href.split('#')[0]+'#duel='+this.code;
@@ -69,7 +71,8 @@ export class Link{
    if(op==='guest'&&!this.guest&&valid(a)&&valid(this.choices[0])&&a!==this.choices[0]&&this.choices[1]===null){
     this.choices[1]=a;this.begin()
    }
-   if(op==='start'&&this.guest&&a===this.round+1&&this.choices.every(valid))this.start(a);
+   if(op==='start'&&this.guest&&a===this.round+1&&this.choices.every(valid)&&
+      (b===undefined||validArrivals(b,this.choices)))this.start(a,b);
    if(op==='keys'&&a===this.round&&this.other&&Number.isInteger(b)&&b>=this.cursor&&b<this.cursor+120&&Number.isInteger(d)&&d>=0&&d<256*(finishers.length+1)&&(d<256||(d&128)))this.other.set(b,d);
    if(op==='again'&&this.round>0&&a===this.round){this.away=true;this.restart()}
    if(op==='quit')this.fail('Друг вышел из дуэли.')
@@ -77,11 +80,16 @@ export class Link{
  }
  host(id,stage){this.stage=stage;this.choices[0]=id;this.send(['host',id,stage])}
  pick(id){this.choices[1]=id;this.send(['guest',id])}
- begin(){this.send(['start',this.round+1]);this.start(this.round+1)}
- start(round){
+ // При повторном вызове ведущий выбирает новую пару. Старые приглашения
+ // без этой пары тоже работают, тогда берём первые выходы обоих бойцов.
+ begin(){
+  const pair=this.draw(this.choices);
+  this.send(['start',this.round+1,pair]);this.start(this.round+1,pair)
+ }
+ start(round,entries=[0,0]){
   this.round=round;this.cursor=0;this.sent=0;this.mine=new Map();this.other=new Map();this.again=this.away=false;
   this.window=Math.max(5,Math.min(22,Math.ceil((this.rtt||95)*.03)+4));this.pending=0;
-  this.change('start',{a:this.choices[0],b:this.choices[1],stage:this.stage})
+  this.change('start',{a:this.choices[0],b:this.choices[1],stage:this.stage,entries})
  }
  step(keys){
   if(!this.conn?.open)return null;

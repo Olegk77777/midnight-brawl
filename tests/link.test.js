@@ -110,3 +110,22 @@ test('Отправитель и гость видят приём, выбранн
   }finally{links.forEach(link=>link.close())}
  }
 })
+
+test('Ведущий выбирает выходы на обоих устройствах, в том числе при реванше',()=>{
+ const calls=[],draws=[[1,5],[2,7]]
+ const links=[new Link(null,(ev,p)=>{if(ev==='start')calls.push(p)},()=>draws.shift()),new Link('x',(ev,p)=>{if(ev==='start')calls.push(p)})]
+ const wires=[new EventEmitter(),new EventEmitter()]
+ try{
+  wires.forEach((w,i)=>{
+   w.open=true;w.dispose=w.close=()=>{};w.send=p=>wires[1-i].emit('data',p)
+   links[i].attach(w)
+  })
+  links[0].host(1,2);links[1].pick(3)
+  assert.equal(links[1].round,1)
+  for(const bad of [[1,-1],[5,8],{},[1],['2',0],null])wires[1].emit('data',['start',2,bad])
+  assert.equal(links[1].round,1)
+  links[0].rematch();links[1].rematch()
+  assert.equal(links[1].round,2)
+  assert.deepEqual(calls.map(p=>p.entries),[[1,5],[1,5],[2,7],[2,7]])
+ }finally{links.forEach(l=>l.close())}
+})

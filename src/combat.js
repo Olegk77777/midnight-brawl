@@ -1,3 +1,4 @@
+import {walks} from './entries.js';
 import {roster,findFinish} from './finishers.js';
 // Симуляция на 60 тиков в секунду. Отрисовка и звук не меняют правила боя.
 export const L=1,R=2,U=4,D=8,P=16,K=32,B=64,S=128;
@@ -117,8 +118,9 @@ function enqueue(f,now,press){
  f.pending.push({key,dirs:now&15,jump,ttl:22+f.pending.length*17})
 }
 export class Duel{
- constructor(a,b,emit=()=>{},floor=null,stage=floor?.stage??0){
-  this.stage=stage;this.ending=null;
+ constructor(a,b,emit=()=>{},floor=null,stage=floor?.stage??0,pair=[0,0]){
+  this.entries=[walks[a][pair[0]],walks[b][pair[1]]];
+  this.stage=stage;this.ending=null;this.tag=0;
   this.floor=floor;this.f=[body(a,0),body(b,1)];this.phase='intro';this.time=0;this.round=1;this.frames=3600;this.wins=[0,0];this.winner=-1;
   this.stop=0;this.shots=[];this.didFatal=false;this.confirmed=false;this.emit=emit;this.eventsLog=[];this.clock=0;this.tied=false;
   this.trial()
@@ -169,10 +171,14 @@ export class Duel{
    if(this.phase==='live'&&(press&(P|K|S|U)))enqueue(f,now,press)
   }
   switch(this.phase){
-   case 'intro':
-    if([1,160].includes(this.time))this.event('enter',+(this.time>1));
+   case 'intro':{
+    const i=+(this.time>=160),t=this.time-159*i,scene=this.entries[i];
+    if(t===1)this.event('enter',i);
+    if(t===scene.at)this.event('entryVoice',i);
+    for(const beat of scene.beats)if(beat[0]===t)this.event('entrySound',i,{beat});
     if(this.time>=316)this.set('round');
-    return;
+    return
+   }
    case 'round':if(this.time>=92)this.skip();return;
    case 'relay':{
     const l=this.f[0];
@@ -184,6 +190,7 @@ export class Duel{
      next.x=clamp(l.x+l.face*470,110,1170);
      this.f[1]=next;this.event('arrive',1)
     }
+    if(this.time===62)this.event('touchdown',1);
     if(this.time===80)this.set('live');
     return
    }

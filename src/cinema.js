@@ -1,5 +1,6 @@
 // Режиссура добиваний. Все траектории зависят от времени боя, а не частоты экрана.
 // Сцена строится слева направо. При победе справа зеркалится весь свет и реквизит.
+import {makeOpening} from './opening.js';
 import {props} from './props.js';
 import {stomps} from './finishers.js';
 import {fighters,clamp} from './combat.js';
@@ -137,7 +138,10 @@ export function makeCinema(tools){
   }
   c.restore()
  }
- return (m,blood,reduced)=>{
+ const shared={...tools,clamp,hash,sin,cos,pi,tau,mix,ease,cream,gold,iceBlue,G,
+  obj,inArea,clip,ring,cable,cracks,flash,cut,spray,smoke,flame,sky};
+ const entrance=makeOpening(shared);
+ function finale(m,blood,reduced){
   const win=m.f[m.winner],lose=m.f[1-m.winner],side=win.i? -1:1;
   const f=m.ending,t=m.time,age=t-f.impact,id=win.id,key=f.key;
   const col=f.stage===undefined?fighters[id].color:['#ffbb57','#65dcff','#ff7126','#ef3821','#ffc252'][f.stage];
@@ -202,8 +206,8 @@ export function makeCinema(tools){
   glow(X,G-105,377,col,.24,1.22);glow(Z,G-80,255,col,.21,.66);
   glow(635,G+4,645,col,.32,.062);
   const draw=f.stage===undefined?shows[id]:places;
-  draw({...tools,clamp,hash,sin,cos,pi,tau,mix,ease,cream,gold,iceBlue,X,Z,G,key,col,t,age,u,e,arc,side,hot,reduced,
-   hero,foe,stance,stagger,obj,inArea,clip,ring,cable,cracks,flash,cut,spray,smoke,flame,sky,bloodPop});
+  draw({...shared,X,Z,key,col,t,age,u,e,arc,side,hot,reduced,hero,foe,stance,stagger,bloodPop});
   c.restore()
  }
+ return {finale,entrance}
 }

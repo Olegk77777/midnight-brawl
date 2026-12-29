@@ -1,7 +1,7 @@
 import {fighters as cast,clamp} from './combat.js';
 import {makeCinema} from './cinema.js';
 import {atlas} from './atlas.js';
-import {fx,say,battle} from './sound.js';
+import {fx,say,battle,entryFx} from './sound.js';
 
 const game=document.querySelector('#game'),c=game.getContext('2d',{alpha:false});
 const ash=document.querySelector('#ash').getContext('2d');
@@ -106,11 +106,8 @@ function bolt(x1,y1,x2,y2,col,t,w=3){
 export function cue(m,e){
  const a=m.f[e.i],ch=a&&cast[a.id],pan=a?clamp((a.x-640)/740,-.8,.8):0;
  switch(e.type){
-  case 'enter':{
-   const mask=a.id>=4||a.shadow;
-   if(mask)fx('gong',.42,.61,pan);
-   say(ch.entryCue||'in'+a.id,0,mask);fx(ch.fx,.5,1,pan);break
-  }
+  case 'entryVoice':say(m.entries[e.i].voice,0,a.id>=4||a.shadow,true);break;
+  case 'entrySound':entryFx(e.beat,pan);break;
   case 'round':say('round'+m.round);fx('gong',.54,1.2);break;
   case 'live':say('go');battle(1);fx('kick',.45);break;
   case 'jump':fx('whoosh',.45,.88,pan);break;
@@ -131,8 +128,9 @@ export function cue(m,e){
    break;
   case 'relay':fx('gong',.52,.87);toast=[];break;
   case 'arrive':
-   burst(a.x,G-120,ch.color,1.4);fx('whoosh',.74,1,pan)
-   break;
+   fx(['whoosh','guard',ch.fx][m.tag],.48,[.78,1.42,1.08][m.tag],pan);break;
+  case 'touchdown':
+   burst(a.x,G-26,ch.color,.79);fx(m.tag===2?'land':ch.fx,.46,1.19,pan);break;
   case 'block':fx('guard',.67,.92+rnd()*.18,pan);burst(e.x,G-e.height,'#46aeff',.66);break;
   case 'hit':{
    fx(e.heavy?'kick':'punch',.97,.86+rnd()*.28,pan);
@@ -318,42 +316,11 @@ function shadow(x,y,size=1){
  c.save();c.translate(0,G+1);c.scale(1,.14);rect(x-160, -144,320,288,grad);c.restore()
 }
 function drawActor(a,m){
- const s=m.phase,t=m.time,v=cast[a.id],dir=a.face,win=m.winner===a.i,entry=t-159*a.i;
+ const s=m.phase,t=m.time,v=cast[a.id],dir=a.face,win=m.winner===a.i;
  let p=pose(a,m.clock),x=a.x,y=G-a.y,rot=0,tint='';
- if(s==='intro'){
-  if(a.i===0&&t>=160)return;
-  if(entry<0)return;
-  if(width<1150)x=640-dir*width*.237;
-  const u=clamp(entry/54),r=1-u;
-  const home=x;
-  x-=dir*r*r*585;
-  if(a.id===0)p=u<1?[1,17,16,0][(entry/7|0)%4]:entry<96?23:entry<118?8:0;
-  if(a.id===1){
-   x=home-180*r*dir;y-=r*590;p=u<1?5:entry<72?22:entry<114?21:16;
-   if(entry>44&&entry<110)glow(x,G-50,240,v.color,.64*(1-(entry-44)/66))
-  }
-  if(a.id===2){
-   x=home-dir*clamp(1-entry/24)*650;p=entry<26?18:entry<51?12:entry<99?8:0;
-   if(entry<44)for(let j=1;j<6;j++)sprite(a.id,p,x-j*44*dir,y,dir,.32*(1-j*.14),0,v.color+'88')
-  }
-  if(a.id===4){
-   x=home;y-=650*r*r;p=u<1?5:entry<73?4:entry<113?23:0;
-   if(entry>=53&&entry<87)glow(x,G,370,v.color,(87-entry)/36,.32)
-  }
-  if(a.id===5){
-   x=home;p=entry<62?21:entry<109?15:16;
-   if(entry<78){glow(x,G-214,280,v.color,1-entry/78);clock(x,G-214,188,entry)}
-   if(entry<29)return
-  }
-  if(a.id===3){
-   x=home;const d=clamp(entry/52);
-   if(d<1){glow(x,G-165,256,v.color,1-d);bolt(x,0,x,G,v.color,t,5)}
-   if(d<.45)return;
-   p=entry<64?22:entry<88?23:entry<118?15:16;
-  }
- }else if(s==='relay'&&a.i===1){
+ if(s==='relay'&&a.i===1){
   if(!m.second)p=t<10?13:14;
-  else{const r=clamp((78-t)/43);x-=dir*460*r*r;p=r>.06?18:16}
+  else{entrance(a,{relay:true,index:m.tag},t-35,width,reduced,v.color);return}
  }else if(s==='finish'){
   p=win?16:((t/32|0)%2?19:22)
  }else if(s==='ko'||s==='done'){
@@ -405,7 +372,7 @@ function clock(x,y,r,t){
  c.rotate(Math.min(1,t/84)*tau);
  poly([[0,40],[8,-3],[0,-r*.94],[-8,-3]],cream,gold,3);c.restore()
 }
-const finale=makeCinema({c,img,sprite,shadow,glow,grad,rect,line,poly,bolt,ice,clock});
+const {finale,entrance}=makeCinema({c,img,sprite,shadow,glow,grad,rect,line,poly,bolt,ice,clock});
 // Линии импульса привязаны к активным кадрам и меняют направление вместе с бойцом.
 function attackLight(a,x,y,col,t){
  const m=a.move,q=m.t-m.wind;
@@ -539,7 +506,7 @@ function hud(m,mode,controls){
 }
 export function render(m,mode,controls,touch,roomSide=0){
  const location=stage===4&&m.floor?.kind==='clock'?cast[5]:cast[stage];
- const t=m.time,s=m.phase,focus=s==='fatal'?.58+.12*clamp(t/61):s==='finish'?.54:0;
+ const t=m.time,s=m.phase,focus=s==='fatal'?.58+.12*clamp(t/61):s==='finish'?.54:s==='intro'?.17:0;
  c.save();c.translate(width/2-640,0);c.save();
  // На узком экране камера приближается между ударами и отъезжает, если бойцы расходятся.
  const combat=s!=='intro'&&s!=='fatal'&&s!=='done',delta=Math.abs(m.f[0].x-m.f[1].x);
@@ -555,7 +522,10 @@ export function render(m,mode,controls,touch,roomSide=0){
  if(half>640){c.translate(640,G);c.scale(half/640,half/640);c.translate(-640,-G)}
  background(m.clock,focus,pad);
  c.restore();
- if(s==='fatal'||s==='done'&&m.didFatal)finale(m,artBlood,reduced);
+ if(s==='intro'){
+  const i=+(t>=160),a=m.f[i];
+  entrance(a,m.entries[i],t-159*i,width,reduced,cast[a.id].color);
+ }else if(s==='fatal'||s==='done'&&m.didFatal)finale(m,artBlood,reduced);
  else{
   for(const tr of trail)sprite(tr.id,tr.p,tr.x,G-tr.y,tr.face,tr.ttl*.048,0,cast[tr.id].color+'a1');
   const [a,b]=m.f;
@@ -565,16 +535,30 @@ export function render(m,mode,controls,touch,roomSide=0){
  if(pop>0&&!reduced)rect(0,0,1280,720,'rgba(255,211,155,'+(pop*.048)+')');
  if(s!=='fatal'&&s!=='intro'&&s!=='done')hud(m,mode,controls);
  if(s==='intro'){
-  const i=+(t>=160),v=cast[m.f[i].id],x=640+(i?-1:1)*width*.25;
-  rect(0,0,1280,70,'#05050bef');rect(0,650,1280,70,'#05050bef');
-  text((location.home+'  /  '+location.stage).toUpperCase(),640,36,18,gold,'center','Pix');
-  text(m.f[i].shadow?'ОТРАЖЕНИЕ':v.home.toUpperCase(),x,283,Math.min(21,width*.45/v.home.length),v.color,'center','Pix');
-  text(m.f[i].shadow?'ТЕНЬ':v.name.toUpperCase(),x,351,Math.min(83,width*.59/v.name.length),[cream,gold,v.color],'center','Rus',6,.12);
-  const quote=v.line;
-  text('«'+quote+'»',x,432,Math.min(27,width*.75/(quote.length+2)));
+  const i=+(t>=160),a=m.f[i],scene=m.entries[i],v=cast[a.id],dir=i?-1:1,age=t-159*i;
+  const tone=a.shadow?'#c09aff':v.color,home=a.shadow?'ОТРАЖЕНИЕ':v.home.toUpperCase();
+  const label=a.shadow?'ТЕНЬ':v.name.toUpperCase();
+  const x=640+dir*width*.241,span=width*.416;
+  const shade=c.createLinearGradient(640-dir*width*.078,0,640+dir*width*.5,0);
+  shade.addColorStop(0,'#06051000');shade.addColorStop(.43,'#040410ad');shade.addColorStop(1,'#05040be6');
+  rect(0,70,1280,580,shade);
+  rect(0,0,1280,70,'#05050bf2');rect(0,650,1280,70,'#05050bf2');
+  text((location.home+'  /  '+location.stage).toUpperCase(),640,36,Math.min(18,width*.021),gold,'center','Pix');
+  const lift=reduced?0:Math.pow(1-clamp(age/18),3);
+  c.save();c.translate(40*dir*lift,0);
+  text(home,x,221,Math.min(21,span/home.length),tone,'center','Pix');
+  text(label,x,294,Math.min(width*.073,span/(label.length*.76)),[cream,gold,tone],'center','Rus',6,.09);
+  const title=scene.name.toUpperCase(),r=span*.42*(1-lift);
+  line(x-r,358,x+r,358,tone+'95',2);glow(x,358,r*.86,tone,.41,.027);
+  text(title,x,395,Math.min(31,span/((title.length+1)*.71)),[cream,gold],'center','Rus',3,.07);
+  const quote=scene.voice==='n0'?'«'+v.nick+'»':'«'+scene.quote+'»';
+  const lines=width<1070&&quote.length>21?quote.replace(/([?.!]) /,'$1|').split('|'):[quote];
+  lines.forEach((row,j)=>text(row,x,463+j*33,Math.min(26,span/(row.length*.565)),cream));
+  c.restore();
  }else if(s==='relay'){
-  headline('ВТОРОЙ СТРАЖ',234,68,true);
-  text('Здоровье не восстановится',640,303,25,gold)
+  const slide=clamp((t-21)/14);
+  headline('ВТОРОЙ СТРАЖ',226-64*slide,62-21*slide,true);
+  text('Здоровье не восстановится',640,288-86*slide,25-5*slide,gold)
  }else if(s==='round'){
   headline('РАУНД '+m.round,326,91);
   text(location.stage.toUpperCase(),640,405,19,gold,'center','Pix');

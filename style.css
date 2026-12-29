@@ -466,3 +466,31 @@ h2{font-size:2.35cqw}
  .fin-card i{top:5%;bottom:auto}
 }
 @media(prefers-reduced-motion:reduce){.archive,#decision{animation:none}}
+
+/* Смена каталога доступна теми же кнопками на узком телефоне и на компьютере. */
+.archive h1{display:flex;align-items:center;gap:1.25em;background:none;color:inherit;filter:none;font-size:3.1cqw}
+.category{position:relative;line-height:1.2;text-transform:uppercase;color:#c2a791;font-size:.85em;min-height:7cqh;padding:0 .19em;border-bottom:2px solid #82634196}
+.category[aria-pressed=true]{font-size:1em;border-color:#ffbb51;color:transparent;background:linear-gradient(#fff9d6 10%,#ffe69c 46%,#df8321 52%,#ffdc86 82%);background-clip:text;-webkit-background-clip:text;filter:drop-shadow(0 .07em 0 #550806) drop-shadow(0 0 .28em #ef430888)}
+.category:hover{border-color:var(--gold)}
+.walk-still{background-image:url('assets/entries.webp');background-size:800% 500%}
+.walk-archive .cuts{grid-template-columns:repeat(4,minmax(0,1fr));gap:1.9cqh 1.1cqw}
+.walk-archive .fin-card{height:28.9cqh;display:flex;flex-direction:column;justify-content:space-between;text-align:center;font-size:1.42cqw}
+.walk-archive .fin-card .still{width:100%;mask-image:linear-gradient(#000 72%,transparent);-webkit-mask-image:linear-gradient(#000 72%,transparent)}
+.walk-archive .fin-card>span+span{position:absolute;bottom:0;left:0;right:0;display:block;height:auto;background:linear-gradient(transparent,#0b090fbb 42%,#0b090feb);padding:.48em .3em .54em}
+.walk-archive .active>span+span{background:linear-gradient(transparent,#7a0e07cd 54%,#7a0e07)}
+.walk-archive .fin-card i{top:5%;bottom:auto}
+@media(max-aspect-ratio:1/1){
+ .archive h1{font-size:min(5.55cqw,4.8cqh);gap:.58em}
+ .category{min-height:max(36px,6cqh)}
+ .walk-archive .cuts{grid-template-columns:repeat(2,minmax(0,1fr));gap:1.34cqh 1.5cqw}
+ .walk-archive .fin-card{height:14.53cqh;isolation:isolate;font-size:min(3.3cqw,2.45cqh)}
+ .walk-archive .fin-card .still{width:100%;position:absolute;left:0;top:41%;translate:0 -50%;z-index:-1;opacity:1}
+ .walk-archive .fin-card>span+span{padding-bottom:.42em}
+ .walk-archive .fin-card b{margin:0;line-height:1.12}
+}
+@media(min-aspect-ratio:65/100) and (max-aspect-ratio:1/1){
+ .walk-archive .fin-card{flex-direction:row;text-align:left;justify-content:flex-start}
+ .walk-archive .fin-card .still{position:relative;top:0;translate:none;width:min(55%,25.15cqh);height:auto;mask-image:linear-gradient(90deg,#000 83%,transparent);-webkit-mask-image:linear-gradient(90deg,#000 83%,transparent)}
+ .walk-archive .fin-card>span+span{position:static;background:none;padding:.24em .38em .24em .22em;font-size:.91em}
+ .walk-archive .fin-card b{margin-bottom:.4em}
+}
