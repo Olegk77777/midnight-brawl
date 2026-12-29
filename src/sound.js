@@ -83,7 +83,7 @@ function play(key,level,rate,pan,speech,metal=false){
  s.start(0,start,length);return s
 }
 export function say(key,delay=0,metal=false){
- if(!metal&&voice&&key.startsWith('super'))return;
+ if(!metal&&!delay&&voice&&key.startsWith('super'))return;
  const n=++lastLine,begin=performance.now();
  function call(){
   if(n!==lastLine||muted||!ctx)return;

@@ -62,3 +62,51 @@ for(const rtt of [60,150,250,430]){
   }finally{host.close();guest.close()}
  })
 }
+
+test('Выбор сцены переживает остановку сети. Второе нажатие не меняет номер первого',()=>{
+ const link=new Link(null,()=>{}),conn=new EventEmitter(),packet=[]
+ conn.open=true;conn.send=p=>packet.push(p);conn.close=()=>{}
+ try{
+  link.attach(conn);link.start(1);link.window=1
+  const first=128+256*64+8,second=128+256*37
+  assert.equal(link.step(0),null)
+  assert.equal(link.step(first),null)
+  assert.equal(link.step(second),null)
+  assert.equal(link.pending,first)
+  conn.emit('data',['keys',1,0,0])
+  assert.deepEqual(link.step(0),[0,0])
+  // Номер за пределами списка, подмена без Силы и дробный код игнорируются.
+  for(const wrong of [128+256*66,256,first+.5,-1]){
+   conn.emit('data',['keys',1,1,wrong]);assert.equal(link.other.size,0)
+  }
+  conn.emit('data',['keys',1,1,second])
+  assert.deepEqual(link.step(0),[first,second])
+  assert.equal(packet.at(-1)[3],first)
+ }finally{link.close()}
+})
+test('Отправитель и гость видят приём, выбранный победителем, даже при разных сохранениях',async()=>{
+ const {library,handFor,packFinish}=await import('../src/finishers.js')
+ for(const side of [0,1]){
+  const links=[new Link(null,()=>{}),new Link('test',()=>{})],wires=[new EventEmitter(),new EventEmitter()]
+  try{
+   const games=links.map((link,i)=>{
+    const conn=wires[i]
+    conn.open=true;conn.close=()=>{};conn.send=p=>wires[1-i].emit('data',p)
+    link.attach(conn);link.start(1)
+    const m=new Duel(0,3,()=>{},null,3);m.wins[side]=1;m.f[1-side].hp=0;m.over()
+    return m
+   })
+   const options=games.map((_,i)=>handFor(side?3:0,3,{},()=>i?.82:.06))
+   assert.notEqual(options[0][2],options[1][2])
+   for(let t=0;t<40;t++)for(const [i,m] of games.entries()){
+    const pair=links[i].step(t===3?packFinish(128|4,options[i]):0)
+    if(pair)m.tick(...pair)
+   }
+   for(const m of games){
+    assert.equal(m.phase,'fatal')
+    assert.equal(m.ending,options[side][2])
+    assert.equal(m.ending,library[m.ending.number-1])
+   }
+  }finally{links.forEach(link=>link.close())}
+ }
+})

@@ -1,4 +1,5 @@
 import {fighters as cast,clamp} from './combat.js';
+import {makeCinema} from './cinema.js';
 import {atlas} from './atlas.js';
 import {fx,say,battle} from './sound.js';
 
@@ -20,7 +21,7 @@ let particles=[],stains=[],shake=0,pop=0,toast=[],stage=0,mid=640,zoom=1,airFram
 // Сначала загружаем портреты. Если сеть прервалась, повторяем только недошедшие файлы.
 export async function loadArt(){
  const queue=['face','actor','motion'].flatMap(key=>cast.map((_,i)=>key+i));
- queue.push(...[0,1,2,3,4].map(n=>'stage'+n),...[0,1,2,3].map(n=>'action'+n));
+ queue.push('relics',...[0,1,2,3,4].map(n=>'stage'+n),...[0,1,2,3].map(n=>'action'+n));
  async function worker(){
   while(queue.length){
    const key=queue.shift();
@@ -151,15 +152,20 @@ export function cue(m,e){
   case 'chain':toast[e.i]={t:63,s:e.title};fx(ch.fx,.43);break;
   case 'charged':fx('guard',.49,1.5);break;
   case 'finish':say('finish');battle(.12);fx('gong',.69,.72);break;
-  case 'fatal':if(a.id<4)say('fatal'+a.id,m.finishDelay);else fx('gong',.66,.54);fx('whoosh',.9,.66);break;
-  case 'slam':{
-   const x=640+170*(a.i?-1:1);
-   fx(ch.fx,1,.78);fx('kick',.89,.68);fx('blast',.69,.9);shake=24;pop=9;
-   burst(x,G-140,ch.color,2.2);scatter(x,G-142,100,ch.color,0,1.15,a.id===1?'ice':'spark');
-   if(artBlood&&a.id!==1&&m.f[1-a.i].id<4)scatter(x,G-158,96,'#ba081d',0,1.35,'blood');
+  case 'fatal':
+   toast=[];particles=[];rays=[];trail=[];
+   if(m.ending.voice)say(m.ending.voice,m.finishDelay,a.id>=4||a.shadow);
+   fx('whoosh',.48,.76);battle(.04);break;
+  case 'beat':
+   for(const [at,key,rate,level,channel] of m.ending.sounds){
+    if(at===m.time)fx(key,level,rate,channel*(a.i?-1:1))
+   }
    break;
-  }
-  case 'out':say('out');break;
+  case 'slam':
+   shake=16;pop=4;break;
+  case 'out':
+   if(m.ending.voiceOut)say(m.ending.voiceOut,0,m.ending.voiceOut!=='out'&&(a.id>=4||a.shadow));
+   battle(.29);break;
   case 'taunt':say('stop');break;
   case 'ko':battle(.28);fx('gong',.69,.86);break;
   case 'victory':say(a.hp===100?'perfect':ch.winCue||'win'+a.id,0,a.id>=4||a.shadow);break;
@@ -399,59 +405,7 @@ function clock(x,y,r,t){
  c.rotate(Math.min(1,t/84)*tau);
  poly([[0,40],[8,-3],[0,-r*.94],[-8,-3]],cream,gold,3);c.restore()
 }
-function finale(m){
- const win=m.f[m.winner],loser=m.f[1-m.winner],i=win.id,t=m.time,dir=win.i?-1:1,
- x=640-170*dir,z=640+170*dir,clr=cast[i].color,u=clamp(t/86);
- shadow(x,G);
- if(t<86){
-  shadow(z,G);sprite(loser.id,t<24?22:i===2&&(t%10)<5?19:13,z,G,-dir,1,0,i===1?'#86e6ffab':i===2&&t%6<3?'#fff9b6df':'');
-  if(i===1){ice(z,G,clamp(u*1.55));glow(z,G-162,155,clr,u*.55,1.7)}
-  if(i===2){
-   for(let k=-1;k<=1;k++)bolt(z+k*180,-20,z,G-40,clr,t+k*91,2+u*5);
-   bolt(x+dir*140,G-221,z,G-193,clr,t,4);glow(z,G-130,160,clr,.58)
-  }
-  if(i===3||i===5)clock(z,G-181,212,t);
-  if(i===5){clock(z,G-181,275,84-t);bolt(z,-12,z,G,clr,t,2)}
-  if(i===4)for(let j=0;j<5;j++)glow(z,G-60-j*66,94+u*93,clr,u*.7);
-  for(let k=0;k<13;k++){
-   const a=k*tau/13+t*.11,r=300*(1-u)+21;
-   glow(z+cos(a)*r,G-158+sin(a)*r,19,clr,.73)
-  }
- }else{
-  const age=t-86;
-  // Раскол по отдельным фрагментам последнего кадра.
-  if(age<76){
-   const [sx,sy,w,h]=atlas[loser.id][13];
-   c.save();c.globalAlpha=clamp(1-age/65);
-   for(let yy=0;yy<h;yy+=15)for(let xx=0;xx<w;xx+=15){
-    const seed=xx*8.21+yy*45.7,dx=(xx-w/2)*2,dy=yy*2-h*1.83;
-    let x0=z+dx+age*(dx*.058+cos(seed)*6),y0=G+dy-age*(13+sin(seed)*10)+.41*age*age;
-    if(y0>G+14)continue;
-    c.save();c.translate(x0,y0);c.rotate(age*.15*sin(seed));
-    if(i===1)poly([[-14,15],[0,-21],[11,-9],[15,12]],'#6de4ff','#e7ffff');
-    else if(i===2)rect(-6,-6,12,12,age%4?clr:cream);
-    else c.drawImage(img['actor'+loser.id],sx+xx,sy+yy,Math.min(15,w-xx),Math.min(15,h-yy),-12,-12,23,23);
-    c.restore()
-   }
-   c.restore()
-  }
-  if(age<42){glow(z,G-136,406,clr,1-age/42);glow(z,G+4,354,clr,1-age/42,.19)}
- }
- if(i===0&&t<125){
-  const floor= -77+255*(1-(1-clamp(t/44))**3)+405*clamp((t-66)/20)**2-712*clamp((t-92)/33)**2;
-  for(let j of [-80,80]){
-   rect(z+j-23,-120,46,Math.max(0,floor+70),'#32313b');rect(z+j-8,-120,12,Math.max(0,floor+70),'#acabb5');
-   for(let k=1;k<=14;k++)rect(z+j-23,floor-47-k*48,46,6,'#1c141d')
-  }
-  rect(z-161,floor-72,322,72,grad(0,floor-72,72,['#969393','#201e26','#040409','#938883']));
-  for(let j=-6;j<=5;j++)poly([[z+j*25,floor-45],[z+j*25+14,floor-45],[z+j*25+3,floor-17],[z+j*25-11,floor-17]],'#e8a930');
-  for(let j=-5;j<=5;j++)poly([[z+j*27-12,floor-6],[z+j*27+12,floor-6],[z+j*27,floor+24]],'#c7c0b5');
-  glow(z,floor,174,'#ff3012',.82,.38)
- }
- let p=t<30?8:t<78?[23,21,21,15,23,21][i]:t<105?[4,7,7,9,4,9][i]:15;
- let dash=t<77?0:clamp((t-77)/9)*clamp((124-t)/21)*(i===0?50:166);
- sprite(win.id,p,x+dir*dash,G,dir);
-}
+const finale=makeCinema({c,img,sprite,shadow,glow,grad,rect,line,poly,bolt,ice,clock});
 // Линии импульса привязаны к активным кадрам и меняют направление вместе с бойцом.
 function attackLight(a,x,y,col,t){
  const m=a.move,q=m.t-m.wind;
@@ -585,13 +539,13 @@ function hud(m,mode,controls){
 }
 export function render(m,mode,controls,touch,roomSide=0){
  const location=stage===4&&m.floor?.kind==='clock'?cast[5]:cast[stage];
- const t=m.time,s=m.phase,focus=s==='fatal'?.8:s==='finish'?.54:0;
+ const t=m.time,s=m.phase,focus=s==='fatal'?.58+.12*clamp(t/61):s==='finish'?.54:0;
  c.save();c.translate(width/2-640,0);c.save();
  // На узком экране камера приближается между ударами и отъезжает, если бойцы расходятся.
  const combat=s!=='intro'&&s!=='fatal'&&s!=='done',delta=Math.abs(m.f[0].x-m.f[1].x);
  // Верхние 125 пикселей заняты шкалами, нижние 50 — командами.
  const cap=Math.min(1.16-.16*airFrame,545/(390+145*airFrame));
- const z=Math.min(reduced?1:zoom,combat?width/(delta+215):width/810,cap),sh=reduced?0:shake;
+ const z=Math.min(reduced?1:zoom,combat?width/(delta+215):width/(s==='fatal'?948:810),cap),sh=reduced?0:shake;
  const half=width/(2*z),target=combat&&half<640?clamp(mid,half,1280-half):640;
  const lift=(74*Math.min(1,airFrame)+(G-400)*Math.max(0,1-cap))*clamp(1+4*(z-Math.min(cap,1)));
  const pad=Math.ceil(Math.max(0,(400+lift+sh*.5)/z-400));
@@ -601,7 +555,7 @@ export function render(m,mode,controls,touch,roomSide=0){
  if(half>640){c.translate(640,G);c.scale(half/640,half/640);c.translate(-640,-G)}
  background(m.clock,focus,pad);
  c.restore();
- if(s==='fatal'||s==='done'&&m.didFatal)finale(m);
+ if(s==='fatal'||s==='done'&&m.didFatal)finale(m,artBlood,reduced);
  else{
   for(const tr of trail)sprite(tr.id,tr.p,tr.x,G-tr.y,tr.face,tr.ttl*.048,0,cast[tr.id].color+'a1');
   const [a,b]=m.f;
@@ -632,15 +586,25 @@ export function render(m,mode,controls,touch,roomSide=0){
  }else if(s==='finish'){
   const cpu=m.winner===1&&(mode==='tour'||mode==='solo');
   const yours=!cpu&&(mode!=='net'||m.winner===roomSide);
-  headline('СОКРУШИ ЕГО!',234,72,true);
-  text(yours?controls[m.winner]+'   •   ФАТАЛИТИ':cast[m.f[m.winner].id].name.toUpperCase()+' ЗАВЕРШАЕТ БОЙ',640,305,30,gold);
-  rect(484,337,312*(1-t/255),6,red);
+  headline('СОКРУШИ ЕГО!',205,68,true);
+  const how=touch?'КОСНИСЬ НАЗВАНИЯ ИЛИ ЖМИ «ДОБИТЬ»':'ВЫБЕРИ ФАТАЛИТИ';
+  text(yours?how:cast[m.f[m.winner].id].name.toUpperCase()+' ЗАВЕРШАЕТ БОЙ',640,265,Math.min(28,width/30),gold);
+  rect(484,294,312,7,'#372834');
+  rect(484,294,312*(1-t/255),7,red);
  }else if(s==='ko'){
   headline(m.tied?'НИЧЬЯ':m.frames<=0?'ВРЕМЯ!':'НОКАУТ',240,81,true);
   if(!m.tied&&t>=27)text('«'+(m.f[m.winner].hp===100?'Чистая победа!':cast[m.f[m.winner].id].out)+'»',640,647,29)
- }else if(s==='fatal'&&t>=112){
-  headline(cast[m.f[m.winner].id].fatal.toUpperCase(),168,72,true);
-  if(t>=142)text('ВЫШЕЛ ИЗ ЧАТА',640,249,23,cream,'center','Pix');
+ }else if(s==='fatal'&&t>=m.ending.title){
+  const v=clamp((t-m.ending.title)/10);
+  c.save();c.globalAlpha=reduced?1:v;
+  rect(640-width/2,0,width,237,grad(0,0,237,['#03050bd9','#0504088c','#06040800']));
+  const name=m.ending.name.toUpperCase();
+  headline(name,107+(reduced?0:(1-v)*17),Math.min(71,(width-88)/(.77*name.length)),true);
+  if(t>=m.ending.out){
+   const line=m.ending.remark||({out:cast[m.f[1-m.winner].id].name+' вышел из чата',super2:'Не успел?',win0:'Ещё кто-нибудь?',win1:'Снег заметёт.',win2:'С тебя шампанское.',win3:'Пересмотри в замедленной.'})[m.ending.voiceOut];
+   text(line.toUpperCase(),640,173,Math.min(21,width/(line.length+2)),cream,'center','Pix')
+  }
+  c.restore()
  }
  c.restore()
 }

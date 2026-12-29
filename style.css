@@ -357,3 +357,111 @@ h2{font-size:2.35cqw}
  .tower-desc{font-size:1.8cqw}
 }
 @media(prefers-reduced-motion:reduce){.player-flag:after,.tower.active:before{animation:none}}
+
+/* Выбор после нокаута. Учитываем и поля вокруг широкого игрового холста. */
+.home .nav{top:54%;gap:.1cqh}
+.home .choice{min-height:6.18cqh}
+#decision,#reelTools{position:absolute;z-index:5;left:50%;transform:translateX(-50%)}
+#decision{top:calc(50% - 2.2 * var(--u));width:calc(54 * var(--u));display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:calc(.74 * var(--u));animation:reveal .16s ease-out}
+@keyframes reveal{from{opacity:0;translate:0 1.3vh}}
+.fin-card,.finish-card{--rim:#8b7453;display:flex;align-items:center;position:relative;text-align:left;background:linear-gradient(102deg,#070913fa,#1c1c24fa 47%,#100e14f7);border:1px solid var(--rim);box-shadow:inset 0 0 1.3em #0007,0 .22em .5em #0007;line-height:1.12;overflow:hidden}
+.still{flex:none;display:block;background:url('assets/reel.webp') 0 0/1300% 500% no-repeat;aspect-ratio:180/104;height:auto;width:41%;mask-image:linear-gradient(90deg,#000 84%,transparent);-webkit-mask-image:linear-gradient(90deg,#000 84%,transparent)}
+.fin-card>span+span,.finish-card>span+span{flex:auto;min-width:0;overflow-wrap:anywhere;padding:.2em .54em .2em .28em}
+.fin-card b,.finish-card b{display:block;font-weight:400;color:var(--gold);margin-bottom:.16em;font-size:.8em;text-transform:uppercase;letter-spacing:.046em}
+.fin-card i,.finish-card i{position:absolute;left:2%;bottom:6%;font-style:normal;font-size:1em;color:var(--gold);text-shadow:0 .08em .1em black,0 0 .3em #381704}
+.finish-card{font-size:calc(1.52 * var(--u));min-height:calc(7.35 * var(--u))}
+.finish-card b{font-size:.9em}
+.finish-card.place{--rim:#da892c;background:linear-gradient(90deg,#090b14,#562517 45%,#251212)}
+.random,.transport button{background:linear-gradient(#272431,#100f16);border:1px solid #917761;line-height:1.1;letter-spacing:.03em;box-shadow:0 .1em .35em #000c;text-transform:uppercase}
+.random{grid-column:1/-1;justify-self:center;min-height:calc(4.2 * var(--u));width:61%;font-size:calc(1.52 * var(--u));color:#fff4d6;border-color:#ffb147;background:linear-gradient(#b42613,#670b07);clip-path:var(--edge)}
+.fin-card.active,.finish-card:active,.random:active,.transport button[aria-pressed=true]{color:#fff5c6;border-color:#ffcf61;background:linear-gradient(101deg,#400808,#ad2011 55%,#610c0a);box-shadow:inset 0 0 .2em #ffc36299,0 0 .8em #ff5a1644}
+@media(hover:hover){
+ .shelf:hover,.finish-card:hover,.random:hover,.transport button:hover{filter:brightness(1.35);border-color:#ffda77}
+}
+@media(pointer:coarse) and (min-aspect-ratio:1001/1000){
+ .home .choice{min-height:7.04cqh}
+ #decision{width:min(calc(48 * var(--u)), 100vw - 2.24 * clamp(105px,min(24vw,38vh),195px) - 6.2vw)}
+ .finish-card{font-size:calc(1.64 * var(--u));min-height:calc(7.9 * var(--u))}
+ .finish-card .still{width:30%}
+ .random{min-height:calc(5.1 * var(--u));font-size:calc(1.76 * var(--u));width:76%}
+}
+@media(max-aspect-ratio:1/1){
+ .home .nav{top:min(74cqw,44cqh);gap:.45cqh}
+ .home .choice{min-height:6.15cqh}
+ .home .logo{top:min(31cqw,20.3cqh);width:min(84cqw,61cqh);left:50%;translate:-50% 0}
+ .fighting[data-phase=finish] #touch,.fighting[data-phase=finish] #guide,.showcase #guide{display:none}
+ .fighting[data-phase=fatal] #guide{top:calc(var(--base) + (100dvh - var(--base)) * .3);width:92%;font-size:min(5vw,3.6dvh)}
+ #decision{width:94%;top:calc(var(--base) + 3dvh);bottom:max(4dvh,env(safe-area-inset-bottom));align-content:center;gap:1.3dvh 1.6vw}
+ .finish-card{font-size:min(3.8vw,2.45dvh);min-height:min(11dvh,(100dvh - var(--base) - 11dvh) / 3);flex-direction:column;justify-content:center;padding:1.2dvh 0;text-align:center}
+ .finish-card>span+span{padding:0 .45em;flex:none}
+ .finish-card.place{color:#ffd891}
+ .finish-card.place b{font-size:.72em}
+ .finish-card .still{position:absolute;left:0;top:50%;translate:0 -50%;width:100%;z-index:-1;mask-image:none;-webkit-mask-image:none;opacity:.32}
+ .finish-card{isolation:isolate;text-shadow:0 2px 4px #000;background:#0f0f17}
+ .finish-card.place{background:#3f1a11}
+ .finish-card i{top:1%;bottom:auto}
+ .random{font-size:min(4.4vw,2.6dvh);min-height:6.65dvh;width:76%}
+}
+@media(min-aspect-ratio:7/10) and (max-aspect-ratio:1/1){
+ .home .nav{top:54cqh;gap:.42cqh}
+ .home .logo{top:20dvh;width:min(75vw,71dvh)}
+}
+
+/* Картотека и проигрывание. Кадры сняты из тех же сцен, что и в бою. */
+[data-screen=archive] #art:after{background:linear-gradient(#0b070bc7,#05070cbf 64%,#02040af7)}
+.archive{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;gap:2cqh;padding-top:2.9cqh;animation:pop .17s ease-out}
+.archive header{display:grid;justify-items:center;gap:1.15cqh}
+.archive h1{font-size:3.75cqw}
+.archive .micro{font-size:.91cqw}
+.archive nav{display:flex;align-items:stretch;justify-content:center;gap:.54cqw;width:93cqw}
+.shelf{border-block:1px solid #94765899;display:flex;background:#090913cc;gap:.4em;align-items:center;padding:0 .66em 0 0;font-size:1.38cqw;text-transform:uppercase;letter-spacing:.014em;color:#dbccc3}
+.shelf img{height:4.18cqw;width:4.18cqw;object-fit:cover;object-position:center 22%;filter:brightness(.72) saturate(.6)}
+.shelf[aria-pressed=true]{border-color:#ffc971;background:linear-gradient(90deg,#97210a,#6c0a05);color:#fff4cf;box-shadow:0 1px 1.2em #dd441933}
+.shelf[aria-pressed=true] img{filter:none}
+.cuts{width:90cqw;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1.12cqh .85cqw}
+.fin-card{font-size:1.51cqw;height:14.5cqh}
+.fin-card .still{width:48%}
+.fin-card b{font: .81cqw/1.5 Pix,monospace}
+.archive footer{font-size:1.24cqw;line-height:1;color:#dbcabc;position:absolute;bottom:3cqh;letter-spacing:.1em}
+.showcase #tools{display:none}
+.showcase .back{top:auto;bottom:2.7cqh}
+#reelTools{bottom:calc(50% - 26.8 * var(--u));width:calc(84 * var(--u));display:flex;justify-content:center;gap:calc(2 * var(--u));align-items:center}
+.reel-caption{color:#fff0cd;font-size:calc(1.48 * var(--u));text-shadow:0 .15em .3em #000,0 0 .4em #000}
+.reel-caption b{font-weight:400;color:var(--gold)}
+.reel-caption span{display:none}
+.transport{display:flex;gap:.55em;font-size:calc(1.35 * var(--u))}
+.transport button{padding:.15em .84em;min-height:clamp(36px,calc(3.8 * var(--u)),65px);min-width:clamp(36px,calc(4.5 * var(--u)),84px);color:#ffdd9d}
+@media(pointer:coarse) and (min-aspect-ratio:1001/1000){
+ .archive{gap:1.7cqh}
+ .fin-card{font-size:1.64cqw}
+ .fin-card b{font-size:.98cqw}
+ .archive .micro{font-size:1.18cqw}
+ .archive footer{font-size:1.68cqw}
+ .transport,.reel-caption{font-size:calc(1.68 * var(--u))}
+}
+@media(max-aspect-ratio:1/1){
+ .archive{padding-top:max(env(safe-area-inset-top),3cqh);gap:2.15cqh}
+ .archive h1{font-size:min(7cqw,5.2cqh)}
+ .archive .micro{font-size:min(2.4cqw,1.8cqh)}
+ .archive nav{width:97cqw;gap:.44cqw}
+ .shelf{justify-content:center;flex:1;flex-direction:column;padding:.6cqh 0;gap:.48cqh;font-size:min(2.2cqw,1.78cqh);text-transform:none}
+ .shelf img{width:min(10.6cqw,6.6cqh);height:min(10.6cqw,6.6cqh)}
+ .cuts{width:95cqw;grid-template-columns:repeat(2,minmax(0,1fr));gap:1.12cqh 1.5cqw}
+ .fin-card{height:9.34cqh;font-size:min(2.75cqw,2.12cqh);text-shadow:0 .15em .25em #000}
+ .fin-card b{font-size:min(2cqw,1.35cqh);margin-bottom:.4cqh}
+ .fin-card .still{width:min(41%,15.5cqh)}
+ .archive footer{font-size:min(2.93cqw,2.2cqh);letter-spacing:.015em;bottom:max(env(safe-area-inset-bottom),3.4cqh)}
+ #reelTools{top:calc(var(--base) + 2dvh);bottom:max(4dvh,env(safe-area-inset-bottom));width:100%;flex-direction:column;gap:4dvh}
+ .reel-caption{text-align:center;font-size:min(4.4vw,3dvh)}
+ .reel-caption span{display:block;font-size:1.34em;margin-top:.7em}
+ .transport{font-size:min(3.44vw,2.7dvh);gap:1.1vw}
+ .transport button{min-width:11vw;min-height:max(44px,6dvh);padding:.2em 2.1vw}
+ .showcase .back{bottom:3%}
+}
+@media(max-aspect-ratio:63/100){
+ .fin-card{display:block;text-align:center;isolation:isolate;font-size:min(3.28cqw,2.32cqh)}
+ .fin-card .still{position:absolute;top:44%;translate:0 -50%;left:0;width:100%;opacity:.84;mask-image:linear-gradient(#000 29%,#0002 76%);-webkit-mask-image:linear-gradient(#000 29%,#0002 76%);z-index:-1}
+ .fin-card>span+span{display:flex;height:100%;flex-direction:column;justify-content:flex-end;padding:0 .34em .66em}
+ .fin-card i{top:5%;bottom:auto}
+}
+@media(prefers-reduced-motion:reduce){.archive,#decision{animation:none}}

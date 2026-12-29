@@ -1,5 +1,6 @@
 // Сервер PeerJS только знакомит два браузера. В бою передаём кнопки с номером тика.
 // Никогда не запускаем сеть до явного выбора игроком режима по ссылке.
+import {library as finishers} from './finishers.js';
 let loading;
 function library(){
  if(window.Peer)return Promise.resolve();
@@ -23,7 +24,7 @@ export class Link{
  async open(){
   try{
    await library();if(this.closed)return;
-   const id='mid27v2-'+this.code;
+   const id='mid27v3-'+this.code;
    const p=this.peer=new Peer(this.guest?undefined:id,{secure:true,debug:0});
    this.timeout=setTimeout(()=>this.fail('Нет ответа от сервера связи.'),16000);
    p.on('error',e=>{
@@ -69,7 +70,7 @@ export class Link{
     this.choices[1]=a;this.begin()
    }
    if(op==='start'&&this.guest&&a===this.round+1&&this.choices.every(valid))this.start(a);
-   if(op==='keys'&&a===this.round&&this.other&&Number.isInteger(b)&&b>=this.cursor&&b<this.cursor+120&&Number.isInteger(d)&&d>=0&&d<256)this.other.set(b,d);
+   if(op==='keys'&&a===this.round&&this.other&&Number.isInteger(b)&&b>=this.cursor&&b<this.cursor+120&&Number.isInteger(d)&&d>=0&&d<256*(finishers.length+1)&&(d<256||(d&128)))this.other.set(b,d);
    if(op==='again'&&this.round>0&&a===this.round){this.away=true;this.restart()}
    if(op==='quit')this.fail('Друг вышел из дуэли.')
   })
@@ -86,9 +87,13 @@ export class Link{
   if(!this.conn?.open)return null;
   // В очереди обоих игроков одинаковые по порядку кадры, включая паузы сети.
   if(this.sent-this.cursor<this.window){
-   keys|=this.pending;this.pending=0;
+   // При паузе доставки сохраняем первое подтверждение целиком. Номера сцен нельзя склеивать побитово.
+   keys=this.pending>255?this.pending:keys>255?keys:keys|this.pending;this.pending=0;
    this.send(['keys',this.round,this.sent,keys]);this.mine.set(this.sent++,keys);
-  }else this.pending|=keys&(keys&176?255:252);
+  }else if(this.pending<256){
+   if(keys>255)this.pending=keys;
+   else this.pending|=keys&(keys&176?255:252)
+  }
   if(!this.other.has(this.cursor)||!this.mine.has(this.cursor))return null;
   const pair=[this.mine.get(this.cursor),this.other.get(this.cursor)];
   this.mine.delete(this.cursor);this.other.delete(this.cursor++);

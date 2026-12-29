@@ -1,4 +1,6 @@
-import {Duel,bot,cast,fighters} from './combat.js';
+import {Duel,bot,cast,fighters,L,U,R,D,S} from './combat.js';
+import {roster,library,handFor,packFinish} from './finishers.js';
+import {historyOfFights,progress,collect,sections,archiveView,reelView,choicesView} from './collection.js';
 import {towers,newTour,restoreTour,winFloor,levelFor} from './towers.js';
 import {towersView,ladderView,padNames,sequence,moveList,bookView} from './book.js';
 import {loadArt,arena,render,embers,cue,animate,resize} from './arena.js';
@@ -6,6 +8,9 @@ import * as sound from './sound.js';
 import * as input from './input.js';
 import {Link,invite} from './link.js';
 const $=s=>document.querySelector(s),shell=$('#shell'),panel=$('#panel'),touch=$('#touch');
+const decision=$('#decision'),reel=$('#reelTools');
+let demo=null,autoplay=false,queuedChoice=null;
+const heldPower=[false,false];
 const next=(arr,i)=>((i%arr.length)+arr.length)%arr.length;
 let screen='',choices=[],focus=0,choose=null,back=null,m=null,mode='',paused=false;
 let p1=0,p2=1,stage=0,difficulty=1,link=null,loading=false,selection,unlocked=false;
@@ -58,6 +63,8 @@ const hint=value=>'<div class="hint">'+value+'</div>';
 const intro=(k,t)=>'<div class="eyebrow">'+k+'</div><h1>'+t+'</h1>';
 const navHint=()=>mobile()?'Коснись пункта меню':'<b>↑ ↓</b>  ВЫБОР　 <b>ENTER</b>  СТАРТ　 <b>ESC</b>  НАЗАД';
 function page(id,contents,fn,kind='other'){
+ decision.hidden=reel.hidden=true;queuedChoice=null;delete shell.dataset.phase;
+ if(demo){demo=null;sound.hush();sound.battle(0)}
  screen=id;back=fn;choices=[];focus=0;choose=null;lastUI=performance.now();input.clear();
  shell.className=kind;shell.dataset.screen=id;panel.className='';touch.hidden=true;$('#pause').hidden=true;
  panel.innerHTML=contents+(back?backButton:'');
@@ -92,7 +99,7 @@ function stopGame(){
 function home(){
  stopGame();link?.close();link=null;mode='';
  if(invite())history.replaceState(null,'',location.href.split('#')[0]);
- const list=[['Турнир',()=>start('tour')],['Быстрый бой',()=>start('solo')],['С другом',friends],['Как играть',help],['Настройки',()=>settings()]];
+ const list=[['Турнир',()=>start('tour')],['Быстрый бой',()=>start('solo')],['С другом',friends],['Как играть',help],['Фаталити',()=>archive()],['Настройки',()=>settings()]];
  page('home','<img class="logo" src="assets/logo.webp" alt="Бой курантов">'+items(list)+hint(mobile()?'НОВОГОДНИЙ ТУРНИР　•　2027':'<b>↑ ↓</b>  ВЫБОР　 <b>ENTER</b>  СТАРТ　 <b>M</b>  ЗВУК'),null,'home');
  bind('.choice',i=>list[i][1]())
 }
@@ -122,8 +129,82 @@ function help(){
  const rows=mobile()?[['Джойстик','Кнопка','Приём'],['Вверх','—','Прыжок'],['Вниз','—','Присед'],['Вниз','Рука','Апперкот'],['Вниз','Нога','Подсечка'],['Вниз','Блок','Низкий блок']]:[['Приём','Игрок 1','Игрок 2'],['Движение','← / →','J / L'],['Прыжок / присед','↑ / ↓','I / K'],['Рука / нога','A / S','1 / 2'],['Блок / сила','D / W','3 / 4'],['Низкий блок','↓ + D','K + 3']];
  page('help','<div class="sheet">'+intro('До двух побед','Как играть')+'<div class="controls">'+rows.map((row,j)=>row.map((s,i)=>{
   const tag=j?i?'b':'span':'strong';return '<'+tag+'>'+s+'</'+tag+'>'
- }).join('')).join('')+'</div><p class="info">Удары подряд дают комбо. При полной ярости <b>Сила</b> запускает усиленный приём. Для фаталити нажми <b>Силу</b> ещё раз в течение четырёх секунд после решающего нокаута.</p><p class="info">'+(mobile()?'Веди стик большим пальцем и бей другим. Можно скользить между кнопками. Приёмы доступны на паузе.':'Геймпад — крестовина, X / A, LB / Y. Пауза — P или Start. Один геймпад в паре управляет вторым бойцом.')+'</p><button class="action">Приёмы и комбо</button></div>',home);
+ }).join('')).join('')+'</div><p class="info">Удары подряд дают комбо. При полной ярости <b>Сила</b> запускает усиленный приём. После решающего нокаута за 4 секунды '+(mobile()?'коснись названия фаталити или нажми <b>«Добить»</b> для случайного финала.':'нажми <b>W</b> наугад или <b>← ↑ →</b> вместе с <b>W</b> для выбора. <b>↓ + W</b> — фаталити арены.')+'</p><p class="info">'+(mobile()?'Веди стик большим пальцем и бей другим. Можно скользить между кнопками. Приёмы доступны на паузе.':'Геймпад — крестовина, X / A, LB / Y. Пауза — P или Start. Один геймпад в паре управляет вторым бойцом.')+'</p><button class="action">Приёмы и комбо</button></div>',home);
  bind('.action',()=>book(help))
+}
+function archive(f=library[0]){
+ const index=f.owner??roster.length,list=sections[index];
+ page('archive',archiveView(index,mobile()),home,'vault');
+ bind('.fin-card',i=>preview(list[i]),null,list.indexOf(f));
+ panel.querySelectorAll('.shelf').forEach((btn,i)=>btn.onclick=()=>{
+  if(index!==i){sound.select();archive(sections[i][0])}
+ });
+}
+function playRelative(step){
+ const f=demo.ending;
+ preview(library[next(library,f.number-1+step)],autoplay)
+}
+async function preview(f,auto=false){
+ // Отдельный бой для просмотра. На башни, серию личных приёмов и звёзды он не влияет.
+ if(!ready){
+  loading=true;panel.innerHTML='<div class="loading">ЗАГРУЗКА АРЕНЫ…</div>';await asset;
+  if(!loading)return;
+  loading=false;
+  if(failed){menu('failure','Нет данных','Ошибка загрузки',[['Обновить',()=>location.reload()]],home);return}
+ }
+ page('reel','',()=>archive(f),'fighting showcase');
+ const actor=f.owner??((f.number-1)%4),place=f.stage??Math.min(4,actor);
+ arena(place,blood);resize();bank=0;
+ demo=new Duel(actor,(actor+2)%4,e=>cue(demo,e),null,place);
+ demo.winner=0;demo.f[1].hp=0;demo.ending=f;demo.finishDelay=0;demo.didFatal=true;
+ demo.set('fatal');autoplay=auto;
+ reel.hidden=false;reel.innerHTML=reelView(f,autoplay);
+ reel.querySelectorAll('[data-move]').forEach(b=>b.onclick=()=>playRelative(+b.dataset.move));
+ $('#autoReel').onclick=toggleAuto;
+}
+function toggleAuto(){
+ autoplay=!autoplay;
+ $('#autoReel').textContent=autoplay?'По одной':'Все подряд';
+ $('#autoReel').setAttribute('aria-pressed',autoplay)
+}
+function playDemo(dt){
+ if(demo.time>=demo.ending.end-1&&!autoplay&&!resized)return;
+ if(resized){resize();resized=false}
+ bank+=dt;
+ while(bank>=1000/60){
+  bank-=1000/60;
+  if(demo.time>=demo.ending.end-1){
+   if(autoplay){playRelative(1);return}
+   bank=0;break
+  }
+  demo.tick();animate(demo)
+ }
+ render(demo,'solo',['W','W'],false)
+}
+function revealHand(){
+ const human=mode==='local'||m.winner===(link?.guest?1:0);
+ decision.hidden=!human;
+ if(!human)return;
+ const key=controls()[m.winner];
+ decision.innerHTML=choicesView(m.hand,key);
+ decision.querySelectorAll('button').forEach(button=>{
+  const select=()=>{
+   if(screen==='game'&&m.phase==='finish'&&!m.confirmed&&queuedChoice===null){
+    queuedChoice=+button.dataset.choice
+   }
+  };
+  button.onpointerdown=e=>{e.preventDefault();select()};
+  button.onclick=select
+ })
+}
+function finalKeys(side,keys){
+ // В сеть уходит только новое нажатие. Не подтверждаем выбор кнопкой от прошлого удара.
+ const down=heldPower[side];heldPower[side]=!!(keys&S);
+ if(m.phase!=='finish'||side!==m.winner)return keys;
+ if(queuedChoice!==null){
+  keys=S|[0,L,U,R,D][queuedChoice];queuedChoice=null
+ }else if(down)return keys&~S;
+ return packFinish(keys,m.hand)
 }
 function friends(){
  const list=[['Дуэль по ссылке',()=>netMenu(null)],['На одном ПК',()=>start('local')],['В меню',home]];
@@ -234,7 +315,8 @@ async function launch(){
   if(failed){loading=false;menu('failure','Нет данных','Ошибка загрузки',[['Обновить',()=>location.reload()]],home);return}
  }
  loading=false;input.clear();input.twoPlayers(mode==='local');arena(stage,blood);sound.hush();
- paused=false;m=new Duel(p1,p2,e=>cue(m,e),mode==='tour'?tour.floors[tour.leg]:null);bank=0;
+ paused=false;m=new Duel(p1,p2,e=>cue(m,e),mode==='tour'?tour.floors[tour.leg]:null,stage);bank=0;
+ decision.hidden=true;queuedChoice=null;
  const v=cast[link?.guest?p2:p1];
  $('#guide').innerHTML='<b>'+v.combo.toUpperCase()+'</b>　'+Array.from(v.chain,k=>k==='P'?'Рука':'Нога').join(' › ')+'<span>Сила　/　'+v.skill+'</span><small>Вперёд + Сила — Велосипед　•　↑ + Сила — Сокол</small>';
  refreshFight();
@@ -247,7 +329,10 @@ function refreshFight(){
  panel.className=intro&&mode!=='net'?'':'play';
  panel.innerHTML=panel.className?'':'<button class="skip micro">Пропустить ›</button>';
  if(!panel.className)panel.querySelector('button').onclick=skip;
- touch.hidden=!mobile()||intro||!['live','finish'].includes(m.phase);
+ decision.hidden=true;
+ if(m.phase==='finish')revealHand();
+ if(m.phase==='fatal')$('#guide').innerHTML='<b>'+fighters[m.f[m.winner].id].name.toUpperCase()+'</b><span>★　В боях　'+progress()+'</span>';
+ touch.hidden=!mobile()||m.phase!=='live'&&decision.hidden;
  $('#pause').hidden=false;
  $('#pause').innerHTML=mode==='net'?glyph('M5 5L19 19M5 19L19 5'):glyph('M8 4V20H9V4ZM15 4V20H16V4Z');
  $('#pause').setAttribute('aria-label',mode==='net'?'Выйти из дуэли':'Пауза');
@@ -259,7 +344,7 @@ function pause(auto=false){
  if(!m||screen!=='game')return;
  if(mode==='net'&&auto)return;
  if(mode==='net'){
-  screen='leave';input.clear();touch.hidden=true;$('#pause').hidden=true;
+  screen='leave';decision.hidden=true;input.clear();touch.hidden=true;$('#pause').hidden=true;
   const opt=[['Продолжить',refreshFight],['Выйти',home]];
   panel.className='dim';panel.innerHTML='<div class="sheet">'+intro('Бой продолжается','Выйти из дуэли?')+items(opt)+'</div>';
   bind('.choice',i=>opt[i][1]());back=refreshFight;return
@@ -278,7 +363,7 @@ function resume(){
 }
 $('#pause').onclick=()=>pause();
 function result(){
- const win=m.winner,who=m.f[win],tournament=mode==='tour',did=m.didFatal;
+ const win=m.winner,who=m.f[win],tournament=mode==='tour',did=m.didFatal,title=m.ending?.name;
  const tally=m.wins.join(' : '),best=Math.max(...m.f.map(a=>a.best));
  stopGame();
  const list=[];
@@ -293,7 +378,7 @@ function result(){
   list.push(['Реванш',()=>{waiting('Ждём реванша');link.rematch()}])
  }else list.push(['Реванш',launch],['Сменить бойца',()=>start(mode)]);
  list.push(['В меню',home]);
- menu('result',tally+'　/　'+(did?'Фаталити':'Победа'),who.shadow?'Тень победила':fighters[who.id].name+' победил',list,home,'Лучшая серия в бою　× '+best+(did?'　 •　'+fighters[who.id].fatal:''))
+ menu('result',tally+'　/　'+(did?'Фаталити':'Победа'),who.shadow?'Тень победила':fighters[who.id].name+' победил',list,home,'Лучшая серия в бою　× '+best+(did?'　 •　'+title:''))
 }
 function end(){
  page('end','<div class="sheet"><h1>С Новым годом, мужики!</h1><p class="info">Харьков, Брюссель, Польша, Алтай. Хоть на один вечер мы снова на одном диване.</p><div class="micro">Башня «'+towers[tour.tower].name+'» пройдена<br>От Олега　•　2027</div><button class="action">Сыграть ещё</button></div>',home,'secret');
@@ -337,6 +422,17 @@ function onUI(code){
  }
  if(loading||screen==='pause'&&code==='KeyP'){if(paused)resume();return true}
  if(code==='Escape'||code==='Backspace'){sound.select();back?.();return true}
+ if(screen==='reel'){
+  if(code==='ArrowLeft'||code==='ArrowRight')playRelative(code==='ArrowLeft'?-1:1);
+  if(enter)playRelative(0);
+  if(code==='KeyP')toggleAuto();
+  return true
+ }
+ if(screen==='archive'&&(code==='ArrowLeft'||code==='ArrowRight')){
+  const buttons=panel.querySelectorAll('.shelf');
+  const index=[...buttons].findIndex(b=>b.getAttribute('aria-pressed')==='true');
+  buttons[next(buttons,index+(code==='ArrowLeft'?-1:1))].click();return true
+ }
  if(screen==='towers'&&code==='KeyR'){
   panel.querySelector('.again:not([hidden])')?.click();return true
  }
@@ -353,7 +449,7 @@ const power=$('[data-bit="128"]');
 function simulate(){
  let pair;
  if(mode==='net'){
-  pair=link.step(screen==='game'?input.read(0):0);
+  pair=link.step(screen==='game'?finalKeys(link.guest?1:0,input.read(0)):0);
   if(!pair||!m){
    if(m){
     if(!stalled)stalled=performance.now();
@@ -365,11 +461,17 @@ function simulate(){
   }
   if(stalled&&$('#note').textContent==='Ждём соперника…')notice('',0);
   stalled=0;
- }else pair=[input.read(0),mode==='local'?input.read(1):bot(m,1,mode==='tour'?levelFor(tour):difficulty)];
+  // Команды, уже отправленные до нокаута, не могут выбрать финал за победителя.
+  if(m.phase==='finish'&&pair[m.winner]<256)pair[m.winner]&=~S;
+ }else pair=[finalKeys(0,input.read(0)),finalKeys(1,mode==='local'?input.read(1):bot(m,1,mode==='tour'?levelFor(tour):difficulty))];
  const before=m.phase;
  m.tick(...pair);animate(m);
  if(m.phase==='done'){result();return}
- if(before!==m.phase&&screen==='game')refreshFight();
+ if(before!==m.phase){
+  if(m.phase==='finish')m.hand=handFor(m.f[m.winner].id,stage,historyOfFights);
+  if(m.phase==='fatal')collect(m.ending);
+  if(screen==='game')refreshFight()
+ }
  const side=link?.guest?1:0;
  if(!touch.hidden){
   const f=m.f[side],finish=m.phase==='finish'&&m.winner===side;
@@ -381,7 +483,8 @@ function simulate(){
 function frame(now){
  const dt=Math.min(100,now-last||16);last=now;
  pollPads();
- if(m&&!paused){
+ if(demo){if(!document.hidden)playDemo(dt)}
+ else if(m&&!paused){
   bank+=dt;
   while(bank>=1000/60&&m){bank-=1000/60;simulate()}
   if(m)render(m,mode,controls(),!touch.hidden,link?.guest?1:0)

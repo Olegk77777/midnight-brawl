@@ -1,14 +1,15 @@
+import {roster,findFinish} from './finishers.js';
 // Симуляция на 60 тиков в секунду. Отрисовка и звук не меняют правила боя.
 export const L=1,R=2,U=4,D=8,P=16,K=32,B=64,S=128;
 export const cast=[
  {name:'Димон',home:'Брюссель',stage:'Гран-Плас',nick:'Пресс',color:'#ff722c',fx:'crush',h:315,w:1.14,speed:4.6,power:1.19,reach:-9,
-  chain:'PPK',combo:'Кувалда',skill:'Стальной таран',hint:'Держит первый удар и сбивает плечом',fatal:'Под пресс',line:'Принимай посылку!',out:'Ещё кто-нибудь?'},
+  chain:'PPK',combo:'Кувалда',skill:'Стальной таран',hint:'Держит первый удар и сбивает плечом',line:'Принимай посылку!',out:'Ещё кто-нибудь?'},
  {name:'Влад',home:'Алтай',stage:'Лунный перевал',nick:'Иней',color:'#60e2ff',fx:'ice',h:355,w:.95,speed:5.5,power:.98,reach:15,
-  chain:'KPK',combo:'Лавина',skill:'Ледяной захват',hint:'Вблизи бросает, вдали морозит',fatal:'Вечная мерзлота',line:'Сделай вдох. Последний.',out:'Снег заметёт.'},
+  chain:'KPK',combo:'Лавина',skill:'Ледяной захват',hint:'Вблизи бросает, вдали морозит',line:'Сделай вдох. Последний.',out:'Снег заметёт.'},
  {name:'Мирик',home:'Польша',stage:'Стальной цех',nick:'Разряд',color:'#ffd348',fx:'zap',h:350,w:.95,speed:6.75,power:.88,reach:9,
-  chain:'PKP',combo:'Перегрузка',skill:'Короткое замыкание',hint:'Наносит три удара за один рывок',fatal:'Высокое напряжение',line:'Моргнёшь — пропустишь.',out:'С тебя шампанское.'},
+  chain:'PKP',combo:'Перегрузка',skill:'Короткое замыкание',hint:'Наносит три удара за один рывок',line:'Моргнёшь — пропустишь.',out:'С тебя шампанское.'},
  {name:'Олег',home:'Харьков',stage:'Крыша у Госпрома',nick:'Отбой',color:'#ff394f',fx:'blast',h:337,w:1.055,speed:5.2,power:1.05,reach:0,
-  chain:'KKP',combo:'Нокаут',skill:'Ударная волна',hint:'Пускает по земле огненный вал',fatal:'Двенадцатый удар',line:'Ну что, мужики? Соскучились?',out:'Пересмотри в замедленной.'}
+  chain:'KKP',combo:'Нокаут',skill:'Ударная волна',hint:'Пускает по земле огненный вал',line:'Ну что, мужики? Соскучились?',out:'Пересмотри в замедленной.'}
 ];
 // Продолжения отличаются последним ударом. Рука = P, нога = K.
 const series=[
@@ -31,9 +32,9 @@ for(const [i,v] of cast.entries()){
 // Стражи доступны только в башнях.
 export const fighters=cast.concat([
  {name:'Звонарь',home:'Часовая башня',stage:'Колокольня',nick:'Страж',color:'#ff8a31',fx:'crush',h:371,w:1.1,speed:4.5,power:1.13,reach:5,
-  chain:'PPK',chains:[{keys:'PPK',title:'Набат',finish:'slam'}],skill:'Гул набата',second:'Литой кулак',hint:'Перепрыгни волну или держи нижний блок',fatal:'Удар колокола',line:'Сейчас вырубит!',out:cast[0].out,entryCue:'super3',winCue:'win0'},
+  chain:'PPK',chains:[{keys:'PPK',title:'Набат',finish:'slam'}],skill:'Гул набата',second:'Литой кулак',hint:'Перепрыгни волну или держи нижний блок',line:'Сейчас вырубит!',out:cast[0].out,entryCue:'super3',winCue:'win0'},
  {name:'Часовщик',home:'Часовая башня',stage:'Механизм',nick:'Хозяин времени',color:'#6df1ee',fx:'zap',h:367,w:1,speed:5.9,power:1.07,reach:11,
-  chain:'KPK',chains:[{keys:'KPK',title:'Маятник',finish:'spin'}],skill:'Разрыв времени',second:'Обратный ход',hint:'После скачка он бьёт со спины. Держи блок',fatal:'Время вышло',line:cast[2].line,out:'Не успел?',entryCue:'in2',winCue:'super2'}
+  chain:'KPK',chains:[{keys:'KPK',title:'Маятник',finish:'spin'}],skill:'Разрыв времени',second:'Обратный ход',hint:'После скачка он бьёт со спины. Держи блок',line:cast[2].line,out:'Не успел?',entryCue:'in2',winCue:'super2'}
 ]);
 export const clamp=(x,l=0,h=1)=>Math.max(l,Math.min(h,x));
 function body(id,i,best=0,rage=0){
@@ -48,6 +49,8 @@ const lowHit=new Set(['sweep','fire','quake','bell']);
 const highFlight=new Set(['eagle','pedal','cyclone','flare']);
 const letter=key=>key===P?'P':key===K?'K':'!';
 const chainFor=(f,key)=>fighters[f.id].chains.find(c=>(f.seq+letter(key)).endsWith(c.keys));
+// Первый приём остаётся визитной карточкой в описании бойца.
+fighters.forEach((v,i)=>{v.fatal=roster[i][0].name});
 // Подготовка, активные кадры, восстановление, дальность, урон, поза, высота контакта.
 // Две последние колонки задают число попаданий и паузу между ними.
 const attacks={
@@ -114,7 +117,8 @@ function enqueue(f,now,press){
  f.pending.push({key,dirs:now&15,jump,ttl:22+f.pending.length*17})
 }
 export class Duel{
- constructor(a,b,emit=()=>{},floor=null){
+ constructor(a,b,emit=()=>{},floor=null,stage=floor?.stage??0){
+  this.stage=stage;this.ending=null;
   this.floor=floor;this.f=[body(a,0),body(b,1)];this.phase='intro';this.time=0;this.round=1;this.frames=3600;this.wins=[0,0];this.winner=-1;
   this.stop=0;this.shots=[];this.didFatal=false;this.confirmed=false;this.emit=emit;this.eventsLog=[];this.clock=0;this.tied=false;
   this.trial()
@@ -158,7 +162,10 @@ export class Duel{
   for(const f of this.f){
    const now=keys[f.i],press=now&~f.held;
    f.held=now;
-   if(this.phase==='finish'&&f.i===this.winner&&(press&S))this.confirmed=true;
+   // Номер в старших битах — самостоятельный выбор, в том числе вторым пальцем.
+   if(this.phase==='finish'&&f.i===this.winner&&(now&S)&&((press&S)||(now>>>8))&&!this.confirmed){
+    this.confirmed=true;this.ending=findFinish(f.id,this.stage,now>>>8)
+   }
    if(this.phase==='live'&&(press&(P|K|S|U)))enqueue(f,now,press)
   }
   switch(this.phase){
@@ -186,9 +193,10 @@ export class Duel{
     }else if(this.time>=255)this.set('ko');
     return;
    case 'fatal':
-    if(this.time===86)this.event('slam',this.winner);
-    if(this.time===142)this.event('out',this.winner);
-    if(this.time>=248)this.set('done');
+    if(this.ending.sounds.some(beat=>beat[0]===this.time))this.event('beat',this.winner);
+    if(this.time===this.ending.impact)this.event('slam',this.winner);
+    if(this.time===this.ending.out)this.event('out',this.winner);
+    if(this.time>=this.ending.end)this.set('done');
     return;
    case 'ko':
     if(this.time===27&&!this.tied)this.event('victory',this.winner);

@@ -60,3 +60,18 @@ test('Переход к результату и следующему раунд�
  }
  assert.ok((first.clock-victoryAt)/60>cues.win2[1]/1.035+.08)
 });
+
+test('Детали фаталити и 65 кадров каталога попадают в границы своих листов',async()=>{
+ const {props}=await import('../src/props.js')
+ const {library}=await import('../src/finishers.js')
+ const sheet=data('relics.webp'),reel=data('reel.webp')
+ assert.equal(sheet.toString('ascii',12,16),'VP8X')
+ assert.equal(reel.toString('ascii',12,16),'VP8 ')
+ const width=1+sheet.readUIntLE(24,3),height=1+sheet.readUIntLE(27,3)
+ assert.equal(Object.keys(props).length,48)
+ for(const [name,[x,y,w,h]] of Object.entries(props)){
+  assert.ok(x>=0&&y>=0&&w>0&&h>0&&x+w<=width&&y+h<=height,name)
+ }
+ assert.equal(reel.readUInt16LE(26)&0x3fff,180*13)
+ assert.equal(reel.readUInt16LE(28)&0x3fff,104*Math.ceil(library.length/13))
+})
