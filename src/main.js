@@ -5,7 +5,7 @@ import {roster,library,handFor,packFinish} from './finishers.js';
 import {drawEntries,sawEntry,nextRelay,historyOfFights,progress,collect,catalog,categories,drawVictories,sawVictory,archiveView,reelCaption,choicesView} from './collection.js';
 import {towers,newTour,restoreTour,winFloor,levelFor} from './towers.js';
 import {towersView,ladderView,padNames,sequence,moveList,bookView} from './book.js';
-import {loadArt,arena,render,embers,cue,animate,resize} from './arena.js';
+import {loadArt,arena,render,embers,cue,animate,resize,setDetail,sampleFrame} from './arena.js';
 import * as sound from './sound.js';
 import * as input from './input.js';
 import {Link,invite} from './link.js';
@@ -16,13 +16,17 @@ const heldPower=[false,false];
 const next=(arr,i)=>((i%arr.length)+arr.length)%arr.length;
 let screen='',choices=[],focus=0,choose=null,back=null,m=null,mode='',paused=false;
 let p1=0,p2=1,stage=0,difficulty=1,link=null,loading=false,selection,unlocked=false;
+const detailNames={auto:'авто',full:'максимум',lite:'эконом'};
+let graphics='auto';
 let expires,lastUI=0,last=0,bank=0,muted=false,blood=true,ready=false,failed=false;
-const nap=()=>{try{localStorage.setItem('midnight27',JSON.stringify({difficulty,blood,muted}))}catch{}};
+const nap=()=>{try{localStorage.setItem('midnight27',JSON.stringify({difficulty,blood,muted,graphics}))}catch{}};
 try{
  const data=JSON.parse(localStorage.getItem('midnight27')||'{}');
  if([0,1,2].includes(data.difficulty))difficulty=data.difficulty;
+ if(Object.hasOwn(detailNames,data.graphics))graphics=data.graphics;
  muted=data.muted===true;blood=data.blood!==false
 }catch{}
+setDetail(graphics);
 const asset=loadArt().then(()=>{ready=true}).catch(()=>{failed=true});
 sound.preload();sound.volume(!muted);
 const readyUp=()=>{
@@ -110,6 +114,11 @@ function settings(i=0){
   ['Сложность · '+labels[difficulty],()=>{difficulty=(difficulty+1)%3;nap();settings(0)}],
   ['Кровь · '+(blood?'вкл':'выкл'),()=>{blood=!blood;nap();settings(1)}],
   ['Звук · '+(muted?'выкл':'вкл'),()=>{mute();settings(2)}],
+  ['Эффекты · '+detailNames[graphics],()=>{
+   const options=Object.keys(detailNames);
+   graphics=options[next(options,options.indexOf(graphics)+1)];
+   setDetail(graphics);nap();settings(3)
+  }],
   ['В меню',home]],home,'','',i)
 }
 function scheme(side=0){
@@ -511,13 +520,18 @@ function simulate(){
  }
 }
 function frame(now){
- const dt=Math.min(100,now-last||16);last=now;
+ const elapsed=now-last||16,dt=Math.min(100,elapsed);last=now;
  pollPads();
  if(demo){if(!document.hidden)playDemo(dt)}
  else if(m&&!paused){
+  if(m.phase==='live'&&!document.hidden&&!stalled)sampleFrame(elapsed);
+  const before=m.clock;
   bank+=dt;
   while(bank>=1000/60&&m){bank-=1000/60;simulate()}
-  if(m)render(m,mode,controls(),!touch.hidden,link?.guest?1:0)
+  // При 90 или 120 Гц не рисуем второй раз тот же шаг симуляции.
+  if(m&&(m.clock!==before||resized||m.time===0)){
+   render(m,mode,controls(),!touch.hidden,link?.guest?1:0);resized=false
+  }
  }else if(m&&paused){
   if(resized){resize();render(m,mode,controls(),mobile());resized=false}
  }else if(!m)embers(now);

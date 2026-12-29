@@ -209,5 +209,5 @@ export function makeCinema(tools){
   draw({...shared,X,Z,key,col,t,age,u,e,arc,side,hot,reduced,hero,foe,stance,stagger,bloodPop});
   c.restore()
  }
- return {finale,entrance}
+ return {finale,entrance,shared}
 }
