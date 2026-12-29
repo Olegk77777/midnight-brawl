@@ -58,7 +58,7 @@ export function battle(level){
  mix=level;if(rhythm)rhythm.gain.setTargetAtTime(level,ctx.currentTime,.18)
 }
 export function rest(v){resting=v;if(ctx)(v?ctx.suspend():ctx.resume()).catch(()=>{})}
-function play(key,level,rate,pan,speech){
+function play(key,level,rate,pan,speech,metal=false){
  if(!ctx||!buffers.sound||!cues[key]||muted)return;
  let [start,length]=cues[key];
  const s=ctx.createBufferSource(),g=ctx.createGain();s.buffer=buffers.sound;s.playbackRate.value=rate;
@@ -69,20 +69,28 @@ function play(key,level,rate,pan,speech){
  if(speech){
   if(voice)voice.stop();
   voice=s;g.connect(echo);
+  // Два ранних отражения создают металлический отзвук в маске стража.
+  if(metal){
+   for(const [sec,gain] of [[.017,.45],[.053,.33]]){
+    const delay=ctx.createDelay(.1),tap=ctx.createGain();delay.delayTime.value=sec;tap.gain.value=gain;
+    g.connect(delay).connect(tap).connect(master)
+   }
+  }
   const t=ctx.currentTime;
   music.gain.cancelScheduledValues(t);music.gain.setTargetAtTime(.23,t,.04);music.gain.setTargetAtTime(.47,t+length/rate,.18);
  }
  sounds.add(s);s.onended=()=>{sounds.delete(s);if(voice===s)voice=null};
  s.start(0,start,length);return s
 }
-export function say(key,delay=0){
- if(voice&&key.startsWith('super'))return;
+export function say(key,delay=0,metal=false){
+ if(!metal&&voice&&key.startsWith('super'))return;
  const n=++lastLine,begin=performance.now();
  function call(){
   if(n!==lastLine||muted||!ctx)return;
   if(!buffers.sound&&performance.now()-begin<1400){setTimeout(call,40);return}
   const match=key.match(/^(?:win|fatal|super|in)([0-3])$/);
-  play(key,1.07,match?[.915,.99,1.035,.975][+match[1]]:key==='year'?1:.865,0,true)
+  if(metal)play(key,.78,Math.max(.76,cues[key][1]/2.1),0,true,true);
+  else play(key,1.07,match?[.915,.99,1.035,.975][+match[1]]:key==='year'?1:.865,0,true)
  }
  if(delay)setTimeout(call,delay*1000);else call()
 }

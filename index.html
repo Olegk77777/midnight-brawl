@@ -4,11 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1, maximum-scale=1, viewport-fit=cover, user-scalable=no">
 <meta name="theme-color" content="#09080e">
-<meta name="description" content="Четверо в сети. Выживет один. Новогодний аркадный файтинг на ПК и телефоне.">
+<meta name="description" content="Четверо в сети. Выживет один. Новогодний файтинг на ПК, телефоне и планшете.">
 <meta property="og:title" content="Бой курантов">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://olegk77777.github.io/midnight-brawl/">
-<meta property="og:description" content="Димон, Влад, Мирик и Олег. Одна ночь, четыре арены.">
+<meta property="og:description" content="Димон, Влад, Мирик и Олег. Три башни, два стража и одна новогодняя ночь.">
 <meta property="og:image" content="https://olegk77777.github.io/midnight-brawl/assets/card.jpg">
 <meta property="og:image:width" content="1280">
 <meta property="og:image:height" content="721">
@@ -18,7 +18,19 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="preload" href="assets/cover.webp" as="image">
 <link rel="preload" href="assets/logo.webp" as="image">
-<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="style.css?v=towers">
+<script type="importmap">
+{"imports":{
+ "./src/arena.js":"./src/arena.js?v=towers",
+ "./src/atlas.js":"./src/atlas.js?v=towers",
+ "./src/book.js":"./src/book.js?v=towers",
+ "./src/combat.js":"./src/combat.js?v=towers",
+ "./src/input.js":"./src/input.js?v=towers",
+ "./src/link.js":"./src/link.js?v=towers",
+ "./src/sound.js":"./src/sound.js?v=towers",
+ "./src/towers.js":"./src/towers.js?v=towers"
+}}
+</script>
 <script src="src/touch.js" defer></script>
 </head>
 <body>
@@ -45,5 +57,5 @@
  <div id="guide"></div>
  <div id="note" role="status"></div>
 </main>
-<script type="module" src="src/main.js"></script>
+<script type="module" src="src/main.js?v=towers"></script>
 </body></html>

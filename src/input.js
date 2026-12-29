@@ -1,7 +1,7 @@
 import {L,R,U,D,P,K,B,S} from './combat.js';
 const maps=[
- {KeyA:L,KeyD:R,KeyW:U,KeyS:D,KeyF:P,KeyG:K,KeyH:B,KeyJ:S},
- {ArrowLeft:L,ArrowRight:R,ArrowUp:U,ArrowDown:D,Digit1:P,Digit2:K,Digit3:B,Digit4:S,Numpad1:P,Numpad2:K,Numpad3:B,Numpad4:S}
+ {ArrowLeft:L,ArrowRight:R,ArrowUp:U,ArrowDown:D,KeyA:P,KeyS:K,KeyD:B,KeyW:S},
+ {KeyJ:L,KeyL:R,KeyI:U,KeyK:D,Digit1:P,Digit2:K,Digit3:B,Digit4:S,Numpad1:P,Numpad2:K,Numpad3:B,Numpad4:S}
 ];
 const stick=document.getElementById('stick'),nub=stick.querySelector('i'),pad=document.getElementById('pad');
 let held=new Set(),analog=0,stickId=null,pointers=new Map(),taps=[0,0],pads=[0,0],commands=[0,0],scheme='keyboard',local=false,count=0;
@@ -16,7 +16,7 @@ function highlight(){
  for(const b of pad.children)b.classList.toggle('pressed',[...pointers.values()].includes(+b.dataset.bit))
 }
 function idFor(code){return local&&maps[1][code]?1:0}
-function bit(code,i){return maps[i][code]||(!local&&maps[1][code])||0}
+function bit(code,i){return maps[i][code]||0}
 export function read(i){
  let value=pads[i]|taps[i];
  taps[i]=0;
@@ -33,7 +33,11 @@ export function install(onUI,onBlur,unlock){
   if(e.repeat)return;
   scheme='keyboard';unlock();
   if(onUI(e.code))return;
-  if(k){held.add(e.code);taps[i]|=k}
+  if(k){
+   // Палец может отпустить стрелку между событием удара и очередным тиком.
+   if(k&(P|K|S))for(const code of held)taps[i]|=bit(code,i)&(L|R|U|D);
+   held.add(e.code);taps[i]|=k
+  }
  });
  window.addEventListener('keyup',e=>held.delete(e.code));
  window.addEventListener('blur',()=>{clear();onBlur()});
@@ -59,7 +63,7 @@ export function install(onUI,onBlur,unlock){
   const b=document.elementFromPoint(e.clientX,e.clientY)?.closest('[data-bit]');
   const next=b?+b.dataset.bit:0;
   if(next!==pointers.get(e.pointerId)){
-   taps[0]|=next;pointers.set(e.pointerId,next);highlight()
+   taps[0]|=next|(next?analog:0);pointers.set(e.pointerId,next);highlight()
   }
  };
  pad.onpointerdown=e=>{scheme='touch';pad.setPointerCapture(e.pointerId);pointers.set(e.pointerId,0);setButton(e)};

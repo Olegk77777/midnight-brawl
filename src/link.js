@@ -23,7 +23,7 @@ export class Link{
  async open(){
   try{
    await library();if(this.closed)return;
-   const id='mid27-'+this.code;
+   const id='mid27v2-'+this.code;
    const p=this.peer=new Peer(this.guest?undefined:id,{secure:true,debug:0});
    this.timeout=setTimeout(()=>this.fail('Нет ответа от сервера связи.'),16000);
    p.on('error',e=>{
@@ -88,7 +88,7 @@ export class Link{
   if(this.sent-this.cursor<this.window){
    keys|=this.pending;this.pending=0;
    this.send(['keys',this.round,this.sent,keys]);this.mine.set(this.sent++,keys);
-  }else this.pending|=keys&252;
+  }else this.pending|=keys&(keys&176?255:252);
   if(!this.other.has(this.cursor)||!this.mine.has(this.cursor))return null;
   const pair=[this.mine.get(this.cursor),this.other.get(this.cursor)];
   this.mine.delete(this.cursor);this.other.delete(this.cursor++);

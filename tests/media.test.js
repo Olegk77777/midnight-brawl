@@ -3,23 +3,23 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import {atlas} from '../src/atlas.js'
 import {cues} from '../src/cues.js'
-import {cast} from '../src/combat.js'
+import {cast,fighters} from '../src/combat.js'
 const data=file=>readFileSync(new URL('../assets/'+file,import.meta.url))
-test('Все кадры четырёх бойцов помещаются в свои ячейки',()=>{
- assert.equal(atlas.length,cast.length)
+test('Все кадры бойцов и стражей помещаются в свои ячейки',()=>{
+ assert.equal(atlas.length,fighters.length)
  for(const [i,poses] of atlas.entries()){
-  assert.equal(poses.length,24)
+  assert.equal(poses.length,i<4?32:24)
   for(const [p,[x,y,w,h]] of poses.entries()){
    assert.ok(w>20&&h>20&&x>=0&&y>=0)
    assert.equal(Math.floor(x/232),p%4)
-   assert.equal(Math.floor(y/204),Math.floor((p%16)/4))
+   assert.equal(Math.floor(y/204),Math.floor((p<16?p:p%8)/4))
    assert.ok(x%232+w<=232&&y%204+h<=204)
   }
-  for(const name of ['actor','motion','face','stage']){
+  for(const name of ['actor','motion','face',...(i<4?['action','stage']:[])]){
    assert.equal(data(name+i+'.webp').toString('ascii',8,12),'WEBP')
   }
  }
- for(const file of ['cover.webp','logo.webp','end.webp','card.jpg'])assert.ok(data(file).length>1000)
+ for(const file of ['cover.webp','logo.webp','end.webp','card.jpg','crown.webp','floor.webp','base.webp','towers.webp','stage4.webp'])assert.ok(data(file).length>1000)
 })
 test('Оба музыкальных слоя имеют одинаковую длину в отсчётах',()=>{
  const read=file=>{

@@ -1,4 +1,6 @@
-import {Duel,bot,cast} from './combat.js';
+import {Duel,bot,cast,fighters} from './combat.js';
+import {towers,newTour,restoreTour,winFloor,levelFor} from './towers.js';
+import {towersView,ladderView,padNames,sequence,moveList,bookView} from './book.js';
 import {loadArt,arena,render,embers,cue,animate,resize} from './arena.js';
 import * as sound from './sound.js';
 import * as input from './input.js';
@@ -6,7 +8,7 @@ import {Link,invite} from './link.js';
 const $=s=>document.querySelector(s),shell=$('#shell'),panel=$('#panel'),touch=$('#touch');
 const next=(arr,i)=>((i%arr.length)+arr.length)%arr.length;
 let screen='',choices=[],focus=0,choose=null,back=null,m=null,mode='',paused=false;
-let p1=0,p2=1,stage=0,difficulty=1,route=[],leg=0,link=null,loading=false,selection,unlocked=false;
+let p1=0,p2=1,stage=0,difficulty=1,link=null,loading=false,selection,unlocked=false;
 let expires,lastUI=0,last=0,bank=0,muted=false,blood=true,ready=false,failed=false;
 const nap=()=>{try{localStorage.setItem('midnight27',JSON.stringify({difficulty,blood,muted}))}catch{}};
 try{
@@ -30,8 +32,8 @@ document.addEventListener('pointerup',sound.enable,true);
 const labels=['Новичок','Боец','Зверь'];
 const mobile=input.mobile;
 const controls=()=>{
- if(mode==='local')return [mobile()?'СИЛА':input.padCount()>1?'Y':'J',input.padCount()?'Y':'4'];
- return input.gamepad()?['Y','Y']:mobile()?['СИЛА','СИЛА']:['J','J']
+ if(mode==='local')return [mobile()?'СИЛА':input.padCount()>1?'Y':'W',input.padCount()?'Y':'4'];
+ return input.gamepad()?['Y','Y']:mobile()?['СИЛА','СИЛА']:['W','W']
 };
 const glyph=s=>'<svg viewBox="0 0 24 24"><path d="'+s+'"/></svg>';
 function updateMute(){
@@ -57,7 +59,7 @@ const intro=(k,t)=>'<div class="eyebrow">'+k+'</div><h1>'+t+'</h1>';
 const navHint=()=>mobile()?'Коснись пункта меню':'<b>↑ ↓</b>  ВЫБОР　 <b>ENTER</b>  СТАРТ　 <b>ESC</b>  НАЗАД';
 function page(id,contents,fn,kind='other'){
  screen=id;back=fn;choices=[];focus=0;choose=null;lastUI=performance.now();input.clear();
- shell.className=kind;panel.className='';touch.hidden=true;$('#pause').hidden=true;
+ shell.className=kind;shell.dataset.screen=id;panel.className='';touch.hidden=true;$('#pause').hidden=true;
  panel.innerHTML=contents+(back?backButton:'');
  if(back)panel.querySelector('.back').onclick=()=>{sound.select();back?.()};
 }
@@ -101,19 +103,41 @@ function settings(i=0){
   ['Звук · '+(muted?'выкл':'вкл'),()=>{mute();settings(2)}],
   ['В меню',home]],home,'','',i)
 }
+function scheme(side=0){
+ if(mode==='local'){
+  if(input.padCount()>1||side&&input.padCount())return 'pad';
+  if(side)return 'second'
+ }
+ return input.gamepad()?'pad':mobile()?'touch':'first'
+}
+function book(returnTo,id=0){
+ page('moves',bookView(),returnTo);
+ bind('.tab',returnTo,i=>{
+  panel.querySelector('.commands').innerHTML=moveList(i,scheme(mode==='local'&&p2===i?1:0))
+ },id);
+ for(const [i,button] of choices.entries())button.onclick=()=>setActive(i);
+ panel.querySelector('.action').onclick=returnTo
+}
 function help(){
- const rows=mobile()?[['Джойстик','Кнопка','Приём'],['Вверх','—','Прыжок'],['Вниз','—','Присед'],['Вниз','Рука','Апперкот'],['Вниз','Нога','Подсечка'],['Вниз','Блок','Низкий блок']]:[['Приём','Игрок 1','Игрок 2'],['Движение','W A S D','← ↑ ↓ →'],['Рука / нога','F / G','1 / 2'],['Блок / сила','H / J','3 / 4'],['Апперкот','↓ + F','↓ + 1'],['Подсечка','↓ + G','↓ + 2']];
+ const rows=mobile()?[['Джойстик','Кнопка','Приём'],['Вверх','—','Прыжок'],['Вниз','—','Присед'],['Вниз','Рука','Апперкот'],['Вниз','Нога','Подсечка'],['Вниз','Блок','Низкий блок']]:[['Приём','Игрок 1','Игрок 2'],['Движение','← / →','J / L'],['Прыжок / присед','↑ / ↓','I / K'],['Рука / нога','A / S','1 / 2'],['Блок / сила','D / W','3 / 4'],['Низкий блок','↓ + D','K + 3']];
  page('help','<div class="sheet">'+intro('До двух побед','Как играть')+'<div class="controls">'+rows.map((row,j)=>row.map((s,i)=>{
   const tag=j?i?'b':'span':'strong';return '<'+tag+'>'+s+'</'+tag+'>'
- }).join('')).join('')+'</div><p class="info"><b>Держи блок</b> против прямых ударов. Для защиты от подсечки присядь. Удары подряд дают комбо. Заполни шкалу ярости и нажми <b>Силу</b> для суперудара.</p><p class="info">После решающего нокаута нажми <b>Силу</b> ещё раз за 4 секунды. У каждого бойца своё фаталити.</p><p class="info">'+(mobile()?'Слева веди пальцем вверх для прыжка и вниз для приседа. Справа можно скользить между кнопками.':'Геймпад — крестовина, X / A, LB / Y. Старт — пауза. Один геймпад в паре управляет вторым бойцом.')+'</p><button class="action">В меню</button></div>',home);
- bind('.action',home)
+ }).join('')).join('')+'</div><p class="info">Удары подряд дают комбо. При полной ярости <b>Сила</b> запускает усиленный приём. Для фаталити нажми <b>Силу</b> ещё раз в течение четырёх секунд после решающего нокаута.</p><p class="info">'+(mobile()?'Веди стик большим пальцем и бей другим. Можно скользить между кнопками. Приёмы доступны на паузе.':'Геймпад — крестовина, X / A, LB / Y. Пауза — P или Start. Один геймпад в паре управляет вторым бойцом.')+'</p><button class="action">Приёмы и комбо</button></div>',home);
+ bind('.action',()=>book(help))
 }
 function friends(){
  const list=[['Дуэль по ссылке',()=>netMenu(null)],['На одном ПК',()=>start('local')],['В меню',home]];
  menu('friends','Два игрока','С другом',list,home,'Для дуэли на двух устройствах создай ссылку и отправь её другу. На одном ПК можно делить клавиатуру или играть с геймпадами.')
 }
 function start(newMode){
- mode=newMode;route=[];leg=0;sound.say('select');pick(0)
+ mode=newMode;tour=null;
+ if(mode==='tour'){
+  try{
+   const id=JSON.parse(localStorage.getItem('midnight.last.'+difficulty));
+   if([0,1,2,3].includes(id))p1=id
+  }catch{}
+ }
+ sound.say('select');pick(0)
 }
 function pick(side){
  const guest=mode==='net'&&link?.guest;
@@ -121,7 +145,7 @@ function pick(side){
  const label=mode==='tour'?'Турнир　/　'+labels[difficulty]:mode==='net'?'По сети　/　'+(guest?'P2':'P1'):mode==='local'?'Игрок '+(side+1):'Быстрый бой　/　'+labels[difficulty];
  const cards=cast.map((v,i)=>'<button data-id="'+i+'" class="card'+(versus&&p1===i?' locked" disabled':'"')+'><img src="assets/face'+i+'.webp" alt=""><label>'+v.name+'<small>'+v.home+'</small></label><i>'+(versus&&i===p1?'P1':'')+'</i></button>').join('');
  page('pick','<div class="sheet">'+intro(label,versus&&mode==='solo'?'Выбери соперника':'Выбери бойца')+'<div class="roster">'+cards+'</div><div class="detail"></div><p class="caption"></p><button class="action">Выбрать</button></div>',()=>{if(guest||mode==='net')home();else if(versus)pick(0);else if(mode==='local')friends();else home()});
- const keys=mobile()?['Рука','Нога']:input.gamepad()?['X','A']:side&&mode==='local'?['1','2']:['F','G'];
+ const keys=padNames(scheme(side));
  const selectable=[...panel.querySelectorAll('.card:not(.locked)')];
  const id=n=>Number(selectable[n].dataset.id);
  bind('.card:not(.locked)',n=>{
@@ -131,16 +155,13 @@ function pick(side){
    if(guest){waiting('Соперник выбран');link.pick(p2)}else chooseArena()
   }else{
    p1=k;
-   if(mode==='tour'){
-    route=[0,1,2,3].filter(v=>v!==p1);
-    for(let j=2;j>0;j--){const r=Math.floor(Math.random()*(j+1));[route[r],route[j]]=[route[j],route[r]]}
-    ladder()
-   }else if(mode==='net')chooseArena();else pick(1)
+   if(mode==='tour')towerSelect();
+   else if(mode==='net')chooseArena();else pick(1)
   }
  },n=>{
   const v=cast[id(n)];
   panel.querySelector('.detail').innerHTML='<strong style="--tone:'+v.color+'">'+v.skill+'</strong><span>'+v.hint+'</span>';
-  panel.querySelector('.caption').textContent=v.combo+'　'+[...v.chain].map(k=>keys[k==='P'?0:1]).join(' › ');
+  panel.querySelector('.caption').textContent=v.combo+'　'+sequence(v.chain,keys);
   selectable.forEach((el,j)=>el.querySelector('i').textContent=j===n?versus?(mode==='solo'?'CPU':'P2'):'P1':'')
  },Math.max(0,selectable.findIndex(el=>+el.dataset.id===(versus?p2:p1))));
  for(const button of selectable){
@@ -157,10 +178,53 @@ function chooseArena(){
  },null,p1);
  panel.querySelector('.action').onclick=activate;
 }
-function ladder(){
- p2=route[leg];stage=p2;
- page('ladder','<div class="sheet">'+intro('Турнир　/　Бой '+(leg+1)+' из 3',cast[p2].home)+'<div class="roster">'+route.map((k,j)=>'<div class="card '+(leg===j?'active':j<leg?'locked':'')+'"><img src="assets/face'+k+'.webp" alt=""><label>'+cast[k].name+'<small>'+(j<leg?'Побеждён':cast[k].home)+'</small></label></div>').join('')+'</div><div class="detail">'+cast[p1].name+'　×　'+cast[p2].name+'</div><button class="action">В бой</button></div>',home);
- bind('.action',launch)
+// В каждой башне запоминается достигнутый этаж для этого бойца и этой сложности.
+let tour=null;
+const mark=(id,t,d)=>'midnight.tower.'+id+'.'+t+'.'+d;
+function saved(t){
+ try{return JSON.parse(localStorage.getItem(mark(p1,t,difficulty))||'null')}catch{return null}
+}
+function checkpoint(done=false){
+ const {hero,tower,difficulty,order,leg}=tour;
+ const clear=done||saved(tower)?.clear===true;
+ try{
+  localStorage.setItem(mark(hero,tower,difficulty),JSON.stringify({hero,tower,difficulty,order,leg,clear,played:Date.now()}));
+  localStorage.setItem('midnight.last.'+difficulty,JSON.stringify(hero))
+ }catch{}
+}
+function towerSelect(initial){
+ const saves=towers.map((_,i)=>saved(i));
+ const routes=saves.map((save,i)=>{
+  const t=restoreTour(save);
+  return t&&t.hero===p1&&t.tower===i&&t.difficulty===difficulty?t:newTour(p1,i,difficulty)
+ });
+ if(initial===undefined){
+  initial=0;let last=0;
+  routes.forEach((t,i)=>{if(t.leg&&saves[i]?.played>last){last=saves[i].played;initial=i}})
+ }
+ page('towers',towersView(routes,saves.map(s=>s?.clear)),()=>pick(0),'vault');
+ const action=panel.querySelector('.action'),again=panel.querySelector('.again');
+ if(!mobile())again.textContent='R · Сначала';
+ bind('.tower',i=>{
+  tour=routes[i];ladder()
+ },i=>{
+  panel.querySelector('.tower-desc').textContent=towers[i].detail;
+  action.textContent=routes[i].leg?'Продолжить':'Начать подъём';
+  again.hidden=!routes[i].leg
+ },initial);
+ choices.forEach((el,i)=>{
+  const go=el.onclick;
+  el.onclick=e=>{if(mobile()&&i!==focus)setActive(i);else go(e)}
+ });
+ action.onclick=activate;
+ again.onclick=()=>{sound.ok();tour=newTour(p1,focus,difficulty);ladder()}
+}
+function ladder(rising=false){
+ const floor=tour.floors[tour.leg];
+ p2=floor.foe;stage=floor.stage;
+ page('ladder',ladderView(tour,rising),()=>towerSelect(tour.tower),'vault');
+ if(rising){sound.fx('gong',.42,1.3);sound.fx('whoosh',.54,.73)}
+ bind('.action',()=>{checkpoint();launch()})
 }
 async function launch(){
  loading=true;
@@ -170,13 +234,13 @@ async function launch(){
   if(failed){loading=false;menu('failure','Нет данных','Ошибка загрузки',[['Обновить',()=>location.reload()]],home);return}
  }
  loading=false;input.clear();input.twoPlayers(mode==='local');arena(stage,blood);sound.hush();
- paused=false;m=new Duel(p1,p2,e=>cue(m,e));bank=0;
+ paused=false;m=new Duel(p1,p2,e=>cue(m,e),mode==='tour'?tour.floors[tour.leg]:null);bank=0;
  const v=cast[link?.guest?p2:p1];
- $('#guide').innerHTML='<b>'+v.combo.toUpperCase()+'</b>　'+Array.from(v.chain,k=>k==='P'?'Рука':'Нога').join(' › ')+'<span>Сила　/　'+v.skill+'</span><small>↓ + Рука — апперкот　•　↓ + Нога — подсечка</small>';
+ $('#guide').innerHTML='<b>'+v.combo.toUpperCase()+'</b>　'+Array.from(v.chain,k=>k==='P'?'Рука':'Нога').join(' › ')+'<span>Сила　/　'+v.skill+'</span><small>Вперёд + Сила — Велосипед　•　↑ + Сила — Сокол</small>';
  refreshFight();
 }
 function refreshFight(){
- screen='game';$('#mute').style.display='';shell.className='fighting';choices=[];back=choose=null;
+ screen='game';shell.dataset.screen='game';$('#mute').style.display='';shell.className='fighting';choices=[];back=choose=null;
  resize();
  const intro=m.phase==='intro'||m.phase==='round';
  shell.dataset.phase=m.phase;
@@ -201,9 +265,12 @@ function pause(auto=false){
   bind('.choice',i=>opt[i][1]());back=refreshFight;return
  }
  paused=true;input.clear();sound.rest(true);
- const options=[['Продолжить',resume],['Заново',()=>{sound.rest(false);launch()}],['В меню',home]];
- const v=cast[p1],names=mobile()?['РУКА','НОГА']:controls()[0]==='Y'?['X','A']:['F','G'];
- page('pause','<div class="sheet">'+intro('Раунд '+m.round,'Пауза')+'<p class="info">'+v.combo+'　'+Array.from(v.chain,k=>names[k==='P'?0:1]).join(' › ')+'　/　'+v.skill+'　'+controls()[0]+'</p>'+items(options)+'</div>',resume,'fighting');
+ pauseMenu()
+}
+function pauseMenu(){
+ const options=[['Продолжить',resume],['Заново',()=>{sound.rest(false);launch()}],['Приёмы и комбо',()=>book(pauseMenu,p1)],['В меню',home]];
+ const v=cast[p1],names=padNames(scheme());
+ page('pause','<div class="sheet">'+intro('Раунд '+m.round,'Пауза')+'<p class="info">'+v.combo+'　'+sequence(v.chain,names)+'　/　'+v.skill+'　'+controls()[0]+'</p>'+items(options)+'</div>',resume,'fighting');
  panel.className='dim';bind('.choice',i=>options[i][1]());$('#mute').style.display='grid'
 }
 function resume(){
@@ -216,16 +283,20 @@ function result(){
  stopGame();
  const list=[];
  if(tournament){
-  if(!win&&leg===2){end();return}
-  list.push(win?['Ещё попытка',launch]:['Следующий бой',()=>{leg++;ladder()}])
+  if(!win){
+   const done=winFloor(tour);checkpoint(done);
+   if(done){end();return}
+  }
+  list.push(win?['Ещё попытка',launch]:['Следующий этаж',()=>ladder(true)]);
+  list.push(['К башням',()=>towerSelect(tour.tower)])
  }else if(mode==='net'){
   list.push(['Реванш',()=>{waiting('Ждём реванша');link.rematch()}])
  }else list.push(['Реванш',launch],['Сменить бойца',()=>start(mode)]);
  list.push(['В меню',home]);
- menu('result',tally+'　/　'+(did?'Фаталити':'Победа'),cast[who.id].name+' победил',list,home,'Лучшая серия в бою　× '+best+(did?'　 •　'+cast[who.id].fatal:''))
+ menu('result',tally+'　/　'+(did?'Фаталити':'Победа'),who.shadow?'Тень победила':fighters[who.id].name+' победил',list,home,'Лучшая серия в бою　× '+best+(did?'　 •　'+fighters[who.id].fatal:''))
 }
 function end(){
- page('end','<div class="sheet"><h1>С Новым годом, мужики!</h1><p class="info">Харьков, Брюссель, Польша, Алтай. Хоть на один вечер мы снова на одном диване.</p><div class="micro">От Олега　•　2027</div><button class="action">Сыграть ещё</button></div>',home,'secret');
+ page('end','<div class="sheet"><h1>С Новым годом, мужики!</h1><p class="info">Харьков, Брюссель, Польша, Алтай. Хоть на один вечер мы снова на одном диване.</p><div class="micro">Башня «'+towers[tour.tower].name+'» пройдена<br>От Олега　•　2027</div><button class="action">Сыграть ещё</button></div>',home,'secret');
  sound.say('year');sound.fx('gong',.39);bind('.action',home)
 }
 
@@ -266,12 +337,15 @@ function onUI(code){
  }
  if(loading||screen==='pause'&&code==='KeyP'){if(paused)resume();return true}
  if(code==='Escape'||code==='Backspace'){sound.select();back?.();return true}
- if(enter||code==='KeyF'||code==='KeyP'){activate();return true}
+ if(screen==='towers'&&code==='KeyR'){
+  panel.querySelector('.again:not([hidden])')?.click();return true
+ }
+ if(enter||code==='KeyP'){activate();return true}
  const jump=screen==='arenas'||screen==='pick'&&matchMedia('(max-aspect-ratio:1/1)').matches?2:1;
- if(['ArrowUp','KeyW'].includes(code))setActive(focus-jump);
- if(['ArrowDown','KeyS'].includes(code))setActive(focus+jump);
- if(['ArrowLeft','KeyA'].includes(code))setActive(focus-1);
- if(['ArrowRight','KeyD'].includes(code))setActive(focus+1);
+ if(code==='ArrowUp')setActive(focus-jump);
+ if(code==='ArrowDown')setActive(focus+jump);
+ if(code==='ArrowLeft')setActive(focus-1);
+ if(code==='ArrowRight')setActive(focus+1);
  return true
 }
 const pollPads=input.install(onUI,()=>pause(true),readyUp);
@@ -291,7 +365,7 @@ function simulate(){
   }
   if(stalled&&$('#note').textContent==='Ждём соперника…')notice('',0);
   stalled=0;
- }else pair=[input.read(0),mode==='local'?input.read(1):bot(m,1,difficulty)];
+ }else pair=[input.read(0),mode==='local'?input.read(1):bot(m,1,mode==='tour'?levelFor(tour):difficulty)];
  const before=m.phase;
  m.tick(...pair);animate(m);
  if(m.phase==='done'){result();return}
