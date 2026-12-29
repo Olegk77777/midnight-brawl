@@ -2,7 +2,7 @@
 export const L=1,R=2,U=4,D=8,P=16,K=32,B=64,S=128;
 export const cast=[
  {name:'Димон',home:'Брюссель',stage:'Гран-Плас',nick:'Пресс',color:'#ff722c',fx:'crush',h:315,w:1.14,speed:4.6,power:1.19,reach:-9,
-  chain:'PPK',combo:'Кувалда',skill:'Стальной таран',hint:'Сбивает с ног рывком плечом',fatal:'Под пресс',line:'Принимай посылку!',out:'Ещё кто-нибудь?'},
+  chain:'PPK',combo:'Кувалда',skill:'Стальной таран',hint:'Держит первый удар и сбивает плечом',fatal:'Под пресс',line:'Принимай посылку!',out:'Ещё кто-нибудь?'},
  {name:'Влад',home:'Алтай',stage:'Лунный перевал',nick:'Иней',color:'#60e2ff',fx:'ice',h:355,w:.95,speed:5.5,power:.98,reach:15,
   chain:'KPK',combo:'Лавина',skill:'Ледяной захват',hint:'Вблизи бросает, вдали морозит',fatal:'Вечная мерзлота',line:'Сделай вдох. Последний.',out:'Снег заметёт.'},
  {name:'Мирик',home:'Польша',stage:'Стальной цех',nick:'Разряд',color:'#ffd348',fx:'zap',h:350,w:.95,speed:6.75,power:.88,reach:9,
@@ -29,13 +29,13 @@ function move(f,key,enemy) {
   if(boost) f.rage=0;
   f.cool=boost?105:130;
   const special=[
-   ['ram',13,14,22,204,16,7,165],
+   ['ram',11,16,22,204,16,7,165],
    dist<232&&!enemy.y?['throw',7,5,24,235,17,6,176]:['frost',14,5,24,0,13,6,145],
    ['rush',8,22,21,202,6,7,180],
    ['fire',15,6,23,0,16,7,85]
   ][f.id];
   [type,wind,span,recover,reach,power,pose,damageY]=special;
-  if(boost){power*=f.id===2?1.65:1.93;wind=Math.max(5,wind-4)}
+  if(boost){power*=f.id===2?1.61:1.82;wind=Math.max(5,wind-4)}
  }else if(low&&!air){
   [type,wind,span,recover,reach,power,pose,damageY]=key===P?['upper',8,7,18,182,13,9,185]:['sweep',9,6,19,277,10,12,44];
  }else if(air){
@@ -45,14 +45,14 @@ function move(f,key,enemy) {
  }else{
   [type,wind,span,recover,reach,power,pose,damageY]=['kick',9,6,14,282,10,11,220];
  }
- let speed=[1,0,-2,0][f.id];
- return {type,key,wind:wind+speed,span,recover:recover+speed,reach:reach+c.reach,power:Math.round(power*c.power),pose,damageY,boost,
+ let speed=[0,0,-2,0][f.id];
+ return {type,key,wind:wind+speed,span,recover:recover+speed,reach:reach+c.reach,power:Math.round(power*c.power*.83),pose,damageY,boost,
   t:0,count:0,landed:false,marked:false,dir:f.face,special:key===S,air};
 }
 export class Duel{
  constructor(a,b,emit=()=>{}){
   this.f=fresh(a,b);this.phase='intro';this.time=0;this.round=1;this.frames=3600;this.wins=[0,0];this.winner=-1;
-  this.stop=0;this.shots=[];this.didFatal=false;this.emit=emit;this.eventsLog=[];this.clock=0;this.tied=false;
+  this.stop=0;this.shots=[];this.didFatal=false;this.confirmed=false;this.emit=emit;this.eventsLog=[];this.clock=0;this.tied=false;
  }
  event(type,i=0,extra={}){this.eventsLog.push(type);this.emit({type,i,...extra})}
  set(phase){this.phase=phase;this.time=0;this.event(phase,this.winner)}
@@ -78,8 +78,9 @@ export class Duel{
   for(const f of this.f){
    const now=keys[f.i],press=now&~f.held;
    f.held=now;
+   if(this.phase==='finish'&&f.i===this.winner&&(press&S))this.confirmed=true;
    if(this.phase==='live'&&(press&(P|K|S|U))){
-    f.queue=press&S?S:press&P?P:press&K?K:U;f.buffer=12;
+    f.queue=press&S?S:press&P?P:press&K?K:U;f.buffer=12;f.jump=!!(press&U)&&!(press&S);
    }
   }
   switch(this.phase){
@@ -89,8 +90,8 @@ export class Duel{
     return;
    case 'round':if(this.time>=92)this.skip();return;
    case 'finish':
-    if(this.time>=21&&keys[this.winner]&S){
-     this.didFatal=true;this.set('fatal');
+    if(this.time>=21&&this.confirmed){
+     this.didFatal=true;this.finishDelay=Math.max(0,83-this.time)/60;this.set('fatal');
     }else if(this.time>=255)this.set('ko');
     return;
    case 'fatal':
@@ -152,8 +153,8 @@ export class Duel{
    a.face=a.x<b.x?1:-1;
    a.guard=!a.y&&!!(a.held&B);a.low=!a.y&&!!(a.held&D);
    const dir=+(!!(a.held&R))-+(!!(a.held&L));
-   if(a.buffer&&!a.guard&&a.queue===U&&!a.y){
-    a.vy=19.9;a.y=1;a.buffer=0;a.low=false;this.event('jump',a.i)
+   if(a.buffer&&!a.guard&&a.jump&&!a.y){
+    a.vy=19.9;a.y=1;if(a.queue===U)a.buffer=0;a.low=false;a.jump=false;this.event('jump',a.i)
    }
    if(a.buffer&&!a.guard&&a.queue!==U){
     let next=move(a,a.queue,b);
@@ -204,13 +205,15 @@ export class Duel{
   a.seq=(a.seq+(m.key===P?'P':m.key===K?'K':'!')).slice(-3);
   const chain=a.seq===cast[a.id].chain;
   const launch=chain||m.type==='upper'||grab||m.boost&&m.type!=='rush'||m.type==='ram';
-  let damage=Math.round((m.power+(chain?7:0))*Math.max(.68,1-(a.combo-1)*.065));
+  let damage=Math.round((m.power+(chain?6:0))*Math.max(.68,1-(a.combo-1)*.065)*(b.id===0?.92:1));
   b.hp=Math.max(0,b.hp-damage);b.flash=7;b.guard=b.low=false;b.walk=0;
   if(!m.boost)charge(a,(m.type==='rush'?8:18)+(chain?20:0));
   if(!wasReady&&a.rage>=100)this.event('charged',a.i);
   charge(b,Math.ceil(damage*.7));resetCombo(b);m.landed=true;
   const finalRush=m.type==='rush'&&m.count===3;
-  if(!b.move?.boost||b.move.t>=b.move.wind){
+  const armored=b.move?.type==='ram'&&!b.move.marked&&b.move.t<b.move.wind+b.move.span&&!low&&!grab&&!m.boost;
+  if(armored)b.move.marked=true;
+  else if(!b.move?.boost||b.move.t>=b.move.wind||grab){
    b.move=null;b.buffer=0;b.stun=launch?31:m.special?20:m.key===K?16:13;
    b.vx=dir*(launch?13:finalRush?18:m.type==='rush'?1:m.key===K?6:3);
    if(launch){b.vy=grab?19:14;b.y=Math.max(b.y,1)}
@@ -232,15 +235,16 @@ export function bot(m,i,level=1,random=Math.random){
  const a=m.f[i],b=m.f[1-i],cpu=a.brain,d=Math.abs(a.x-b.x),toward=a.x<b.x?R:L,back=toward===L?R:L;
  if(m.stop)return cpu.keys;
  if(cpu.left-->0)return cpu.keys;
- cpu.left=10+Math.floor(random()*11)-level*3;
+ cpu.left=10+Math.floor(random()*11)-level*3+(level===0?7:0);
  let key=0;
  if(a.stun){cpu.plan='';cpu.left=4}
- else if((b.move||m.shots.some(s=>s.i!==i))&&random()<.15+.22*level&&d<400){key=B|(['sweep','fire'].includes(b.move?.type)?D:0)}
+ else if(a.held&S){key=d>182?toward:0;cpu.left=3}
+ else if((b.move||m.shots.some(s=>s.i!==i))&&random()<.10+.22*level&&d<400){key=B|(['sweep','fire'].includes(b.move?.type)||m.shots.some(s=>s.i!==i&&s.m.type==='fire')?D:0)}
  else if(cpu.plan&&d<280){
   if(a.held&(P|K)){key=toward;cpu.left=3}
   else{key=cpu.plan[0]==='P'?P:K;cpu.plan=cpu.plan.slice(1);cpu.left=13}
- }else if(a.rage===100&&d<430)key=S;
- else if(random() < .26-.085*level){key=random()<.65?0:back}
+ }else if(a.rage===100&&d<430&&(!a.move||a.move.landed)&&(level||random()<.35))key=S;
+ else if(random() < [.38,.2,.08][level]){key=random()<.65?0:back}
  else if(d>255){
   key=toward;
   if(!a.cool&&random()<.22&&d<(a.id===0?440:650))key=S;
@@ -255,4 +259,3 @@ export function bot(m,i,level=1,random=Math.random){
  }
  cpu.keys=key;return key;
 }
-

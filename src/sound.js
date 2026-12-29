@@ -1,0 +1,95 @@
+import {cues} from './cues.js';
+
+// Мелодия и ритм взяты из одной петли. Оба источника идут от одного времени.
+let ctx,master,music,rhythm,echo,voice,started=false,muted=false,mix=0,lastLine=0,resting=false;
+const buffers={},sounds=new Set();
+const files={sound:'sound.mp3',night:'night.flac',fight:'fight.flac'};
+const requests={};
+async function fetchAudio(key,file){
+ for(let retry=0;retry<3;retry++){
+  try{
+   const r=await fetch('assets/'+file,{priority:key==='sound'?'high':'low'});
+   if(r.ok)return await r.arrayBuffer()
+  }catch{}
+  if(retry<2)await new Promise(ok=>setTimeout(ok,600*(1+retry)))
+ }
+ return null
+}
+export function preload(){
+ for(const [key,file] of Object.entries(files)){
+  requests[key]=fetchAudio(key,file)
+ }
+}
+export function enable(){
+ if(ctx){if(!resting&&ctx.state!=='running')ctx.resume().catch(()=>{});return}
+ try{
+  ctx=new (window.AudioContext||window.webkitAudioContext)();
+  master=ctx.createGain();master.gain.value=muted?0:.84;
+  const limit=ctx.createDynamicsCompressor();limit.threshold.value=-9;limit.ratio.value=5;limit.attack.value=.002;limit.release.value=.21;
+  master.connect(limit).connect(ctx.destination);
+  music=ctx.createGain();music.gain.value=.47;music.connect(master);
+  rhythm=ctx.createGain();rhythm.gain.value=mix;rhythm.connect(music);
+  echo=ctx.createDelay();echo.delayTime.value=.149;
+  const tail=ctx.createGain();tail.gain.value=.21;
+  const filter=ctx.createBiquadFilter();filter.frequency.value=3100;
+  echo.connect(filter).connect(tail);tail.connect(master);tail.connect(echo);
+  ctx.resume().catch(()=>{});
+  let origin,full=false;
+  const loop=(key,node)=>{
+   const source=ctx.createBufferSource();source.buffer=buffers[key];source.loop=true;
+   const when=Math.max(origin,ctx.currentTime+.025);
+   source.connect(node);source.start(when,(when-origin)%source.buffer.duration)
+  };
+  for(const [id,p] of Object.entries(requests)){
+   p.then(raw=>raw&&ctx.decodeAudioData(raw)).then(data=>{
+    if(!data)return;
+    buffers[id]=data;
+    // На медленной сети меню может звучать ещё до прихода барабанов.
+    if(buffers.night&&!started){
+     started=true;origin=ctx.currentTime+.06;loop('night',music)
+    }
+    if(started&&buffers.fight&&!full){full=true;loop('fight',rhythm)}
+   }).catch(()=>{})
+  }
+ }catch{}
+}
+export function volume(v){muted=!v;if(master)master.gain.setTargetAtTime(v?.84:0,ctx.currentTime,.015)}
+export function battle(level){
+ mix=level;if(rhythm)rhythm.gain.setTargetAtTime(level,ctx.currentTime,.18)
+}
+export function rest(v){resting=v;if(ctx)(v?ctx.suspend():ctx.resume()).catch(()=>{})}
+function play(key,level,rate,pan,speech){
+ if(!ctx||!buffers.sound||!cues[key]||muted)return;
+ let [start,length]=cues[key];
+ const s=ctx.createBufferSource(),g=ctx.createGain();s.buffer=buffers.sound;s.playbackRate.value=rate;
+ g.gain.value=level;
+ s.connect(g);
+ if(ctx.createStereoPanner&&pan){const p=ctx.createStereoPanner();p.pan.value=pan;g.connect(p).connect(master)}
+ else g.connect(master);
+ if(speech){
+  if(voice)voice.stop();
+  voice=s;g.connect(echo);
+  const t=ctx.currentTime;
+  music.gain.cancelScheduledValues(t);music.gain.setTargetAtTime(.23,t,.04);music.gain.setTargetAtTime(.47,t+length/rate,.18);
+ }
+ sounds.add(s);s.onended=()=>{sounds.delete(s);if(voice===s)voice=null};
+ s.start(0,start,length);return s
+}
+export function say(key,delay=0){
+ const n=++lastLine,begin=performance.now();
+ function call(){
+  if(n!==lastLine||muted||!ctx)return;
+  if(!buffers.sound&&performance.now()-begin<1400){setTimeout(call,40);return}
+  const match=key.match(/^(?:win|fatal|super|in)([0-3])$/);
+  play(key,1.07,match?[.88,.99,1.035,.975][+match[1]]:key==='year'?1:.865,0,true)
+ }
+ if(delay)setTimeout(call,delay*1000);else call()
+}
+export function hush(){
+ lastLine++;if(voice){voice.stop();voice=null}
+ if(music){const t=ctx.currentTime;music.gain.cancelScheduledValues(t);music.gain.setTargetAtTime(.47,t,.08)}
+}
+export const fx=(key,vol=.72,rate=1,pan=0)=>play(key,vol,rate,pan,false);
+export const select=()=>fx('guard',.27,1.93);
+export const ok=()=>{fx('punch',.58,1.07);fx('guard',.38,1.05)};
+export const audioState=()=>[...Object.keys(buffers),ctx?.state,started];

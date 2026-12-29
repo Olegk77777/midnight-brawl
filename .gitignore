@@ -6,6 +6,9 @@ node_modules/
 *.HEIC
 *.JPG
 *.PNG
+*.jpg
+*.jpeg
+*.png
+!assets/card.jpg
 .env*
 __pycache__/
-

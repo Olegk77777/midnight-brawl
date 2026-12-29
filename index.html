@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#09080e">
+<meta name="description" content="Четверо в сети. Выживет один. Новогодний аркадный файтинг на ПК и телефоне.">
+<meta property="og:title" content="Бой курантов">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://olegk77777.github.io/midnight-brawl/">
+<meta property="og:description" content="Димон, Влад, Мирик и Олег. Одна ночь, четыре арены.">
+<meta property="og:image" content="https://olegk77777.github.io/midnight-brawl/assets/card.jpg">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="721">
+<meta property="og:image:alt" content="Четверо друзей перед горящими часами. Бой курантов">
+<meta name="twitter:card" content="summary_large_image">
+<title>Бой курантов • Новогодний турнир</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preload" href="assets/cover.webp" as="image">
+<link rel="preload" href="assets/logo.webp" as="image">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main id="shell">
+ <div id="marquee" aria-hidden="true"><img src="assets/logo.webp" alt=""></div>
+ <div id="stage">
+  <canvas width="1280" height="720" id="game" aria-label="Арена"></canvas>
+  <div id="art"></div><canvas width="960" height="540" id="ash"></canvas>
+  <section id="panel" aria-live="polite"><div class="loading">ЗАГРУЗКА…</div></section>
+  <div id="scan"></div>
+ </div>
+ <div id="tools">
+  <button id="mute" aria-label="Звук"></button>
+  <button id="full" aria-label="На весь экран"><svg viewBox="0 0 24 24"><path d="M3 9V3H9M15 3H21V9M21 15V21H15M9 21H3V15"/></svg></button>
+  <button id="pause" aria-label="Пауза" hidden><svg viewBox="0 0 24 24"><path stroke-width="4" d="M8 4V20M16 4V20"/></svg></button>
+ </div>
+ <div id="touch" hidden>
+  <div id="stick"><span>▲</span><span>◀</span><span>▶</span><span>▼</span><i></i></div>
+  <div id="pad">
+    <button data-bit="64">БЛОК</button><button data-bit="128">СИЛА</button>
+    <button data-bit="16">РУКА</button><button data-bit="32">НОГА</button>
+  </div>
+ </div>
+ <div id="guide"></div>
+ <div id="note" role="status"></div>
+</main>
+<script type="module" src="src/main.js"></script>
+</body></html>

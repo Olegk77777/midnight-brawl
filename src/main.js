@@ -1,0 +1,322 @@
+import {Duel,bot,cast} from './combat.js';
+import {loadArt,arena,render,embers,cue,animate,resize} from './arena.js';
+import * as sound from './sound.js';
+import * as input from './input.js';
+import {Link,invite} from './link.js';
+const $=s=>document.querySelector(s),shell=$('#shell'),panel=$('#panel'),touch=$('#touch');
+const next=(arr,i)=>((i%arr.length)+arr.length)%arr.length;
+let screen='',choices=[],focus=0,choose=null,back=null,m=null,mode='',paused=false;
+let p1=0,p2=1,stage=0,difficulty=1,route=[],leg=0,link=null,loading=false,selection,unlocked=false;
+let expires,lastUI=0,last=0,bank=0,muted=false,blood=true,ready=false,failed=false;
+const nap=()=>{try{localStorage.setItem('midnight27',JSON.stringify({difficulty,blood,muted}))}catch{}};
+try{
+ const data=JSON.parse(localStorage.getItem('midnight27')||'{}');
+ if([0,1,2].includes(data.difficulty))difficulty=data.difficulty;
+ muted=data.muted===true;blood=data.blood!==false
+}catch{}
+const asset=loadArt().then(()=>{ready=true}).catch(()=>{failed=true});
+sound.preload();sound.volume(!muted);
+const readyUp=()=>{
+ sound.enable();
+ if(!unlocked&&screen==='home'&&!muted){
+  unlocked=true;
+  const stamp=lastUI;
+  setTimeout(()=>{if(stamp===lastUI)sound.say('title')},120);
+  setTimeout(()=>{if(stamp===lastUI)sound.say('four')},2550)
+ }
+};
+document.addEventListener('pointerdown',readyUp,true);
+document.addEventListener('pointerup',sound.enable,true);
+const labels=['Новичок','Боец','Зверь'];
+const mobile=input.mobile;
+const controls=()=>{
+ if(mode==='local')return [mobile()?'СИЛА':input.padCount()>1?'Y':'J',input.padCount()?'Y':'4'];
+ return input.gamepad()?['Y','Y']:mobile()?['СИЛА','СИЛА']:['J','J']
+};
+const glyph=s=>'<svg viewBox="0 0 24 24"><path d="'+s+'"/></svg>';
+function updateMute(){
+ $('#mute').innerHTML=glyph('M3 9H7L13 4V20L7 15H3Z '+(muted?'M17 9L22 15M22 9L17 15':'M16 8Q20 12 16 16M19 5Q26 12 19 19'));
+ $('#mute').setAttribute('aria-label',muted?'Включить звук':'Выключить звук')
+}
+function mute(){muted=!muted;sound.volume(!muted);updateMute();nap();if(!muted)sound.ok()}
+updateMute();$('#mute').onclick=mute;
+$('#full').hidden=!(document.fullscreenEnabled||document.webkitFullscreenEnabled);
+$('#full').onclick=async()=>{
+ try{
+  if(document.fullscreenElement||document.webkitFullscreenElement)await(document.exitFullscreen||document.webkitExitFullscreen).call(document);
+  else await(shell.requestFullscreen||shell.webkitRequestFullscreen).call(shell);
+ }catch{notice('Полный экран недоступен в этом браузере')}
+};
+function notice(msg,ms=2400){
+ clearTimeout(expires);$('#note').textContent=msg;
+ expires=setTimeout(()=>$('#note').textContent='',ms)
+}
+const backButton='<button class="back" aria-label="Назад">'+glyph('M20 12H4M12 4L4 12L12 20')+'</button>';
+const hint=value=>'<div class="hint">'+value+'</div>';
+const intro=(k,t)=>'<div class="eyebrow">'+k+'</div><h1>'+t+'</h1>';
+const navHint=()=>mobile()?'Коснись пункта меню':'<b>↑ ↓</b>  ВЫБОР　 <b>ENTER</b>  СТАРТ　 <b>ESC</b>  НАЗАД';
+function page(id,contents,fn,kind='other'){
+ screen=id;back=fn;choices=[];focus=0;choose=null;lastUI=performance.now();input.clear();
+ shell.className=kind;panel.className='';touch.hidden=true;$('#pause').hidden=true;
+ panel.innerHTML=contents+(back?backButton:'');
+ if(back)panel.querySelector('.back').onclick=()=>{sound.select();back?.()};
+}
+function setActive(index,quiet=false){
+ if(!choices.length)return;
+ const i=next(choices,index);
+ if(!quiet&&focus!==i)sound.select();
+ focus=i;choices.forEach((el,n)=>{el.classList.toggle('active',n===i);el.setAttribute('aria-current',n===i?'true':'false')});
+ if(selection)selection(focus)
+}
+function bind(selector,fn,sel=null,initial=0){
+ choose=fn;selection=sel;choices=[...panel.querySelectorAll(selector)];
+ choices.forEach((el,n)=>{
+  el.onpointerenter=e=>{if(e.pointerType==='mouse'&&performance.now()-lastUI>180)setActive(n)};
+  el.onfocus=()=>{if(el.matches(':focus-visible'))setActive(n)};
+  el.onclick=()=>{if(!choices.includes(el))return;setActive(n,true);activate()}
+ });
+ setActive(initial,true)
+}
+function activate(){if(!choose||loading)return;sound.ok();choose(focus)}
+const items=list=>'<nav class="nav">'+list.map(([title])=>'<button class="choice">'+title+'</button>').join('')+'</nav>';
+function menu(id,k,title,list,fn,desc='',tip='',initial=0){
+ page(id,'<div class="sheet">'+intro(k,title)+(desc?'<p class="info">'+desc+'</p>':'')+items(list)+'</div>'+hint(tip||navHint()),fn);
+ bind('.choice',i=>list[i][1](),null,initial)
+}
+function stopGame(){
+ if(stalled)notice('',0);stalled=0;
+ sound.hush();sound.rest(false);sound.battle(0);input.clear();input.twoPlayers(false);m=null;paused=false;loading=false;
+}
+function home(){
+ stopGame();link?.close();link=null;mode='';
+ if(invite())history.replaceState(null,'',location.href.split('#')[0]);
+ const list=[['Турнир',()=>start('tour')],['Быстрый бой',()=>start('solo')],['С другом',friends],['Как играть',help],['Настройки',()=>settings()]];
+ page('home','<img class="logo" src="assets/logo.webp" alt="Бой курантов">'+items(list)+hint(mobile()?'НОВОГОДНИЙ ТУРНИР　•　2027':'<b>↑ ↓</b>  ВЫБОР　 <b>ENTER</b>  СТАРТ　 <b>M</b>  ЗВУК'),null,'home');
+ bind('.choice',i=>list[i][1]())
+}
+function settings(i=0){
+ menu('settings','Бой курантов','Настройки',[
+  ['Сложность · '+labels[difficulty],()=>{difficulty=(difficulty+1)%3;nap();settings(0)}],
+  ['Кровь · '+(blood?'вкл':'выкл'),()=>{blood=!blood;nap();settings(1)}],
+  ['Звук · '+(muted?'выкл':'вкл'),()=>{mute();settings(2)}],
+  ['В меню',home]],home,'','',i)
+}
+function help(){
+ const rows=mobile()?[['Джойстик','Кнопка','Приём'],['Вверх','—','Прыжок'],['Вниз','—','Присед'],['Вниз','Рука','Апперкот'],['Вниз','Нога','Подсечка'],['Вниз','Блок','Низкий блок']]:[['Приём','Игрок 1','Игрок 2'],['Движение','W A S D','← ↑ ↓ →'],['Рука / нога','F / G','1 / 2'],['Блок / сила','H / J','3 / 4'],['Апперкот','↓ + F','↓ + 1'],['Подсечка','↓ + G','↓ + 2']];
+ page('help','<div class="sheet">'+intro('До двух побед','Как играть')+'<div class="controls">'+rows.map((row,j)=>row.map((s,i)=>{
+  const tag=j?i?'b':'span':'strong';return '<'+tag+'>'+s+'</'+tag+'>'
+ }).join('')).join('')+'</div><p class="info"><b>Держи блок</b> против прямых ударов. Для защиты от подсечки присядь. Удары подряд дают комбо. Заполни шкалу ярости и нажми <b>Силу</b> для суперудара.</p><p class="info">После решающего нокаута нажми <b>Силу</b> ещё раз за 4 секунды. У каждого бойца своё фаталити.</p><p class="info">'+(mobile()?'Слева веди пальцем вверх для прыжка и вниз для приседа. Справа можно скользить между кнопками.':'Геймпад — крестовина, X / A, LB / Y. Старт — пауза. Один геймпад в паре управляет вторым бойцом.')+'</p><button class="action">В меню</button></div>',home);
+ bind('.action',home)
+}
+function friends(){
+ const list=[['Дуэль по ссылке',()=>netMenu(null)],['На одном ПК',()=>start('local')],['В меню',home]];
+ menu('friends','Два игрока','С другом',list,home,'Для дуэли на двух устройствах создай ссылку и отправь её другу. На одном ПК можно делить клавиатуру или играть с геймпадами.')
+}
+function start(newMode){
+ mode=newMode;route=[];leg=0;sound.say('select');pick(0)
+}
+function pick(side){
+ const guest=mode==='net'&&link?.guest;
+ const versus=side===1;
+ const label=mode==='tour'?'Турнир　/　'+labels[difficulty]:mode==='net'?'По сети　/　'+(guest?'P2':'P1'):mode==='local'?'Игрок '+(side+1):'Быстрый бой　/　'+labels[difficulty];
+ const cards=cast.map((v,i)=>'<button data-id="'+i+'" class="card'+(versus&&p1===i?' locked" disabled':'"')+'><img src="assets/face'+i+'.webp" alt=""><label>'+v.name+'<small>'+v.home+'</small></label><i>'+(versus&&i===p1?'P1':'')+'</i></button>').join('');
+ page('pick','<div class="sheet">'+intro(label,versus&&mode==='solo'?'Выбери соперника':'Выбери бойца')+'<div class="roster">'+cards+'</div><div class="detail"></div><p class="caption"></p><button class="action">Выбрать</button></div>',()=>{if(guest||mode==='net')home();else if(versus)pick(0);else if(mode==='local')friends();else home()});
+ const keys=mobile()?['Рука','Нога']:input.gamepad()?['X','A']:side&&mode==='local'?['1','2']:['F','G'];
+ const selectable=[...panel.querySelectorAll('.card:not(.locked)')];
+ const id=n=>Number(selectable[n].dataset.id);
+ bind('.card:not(.locked)',n=>{
+  const k=id(n);sound.say('n'+k);
+  if(versus){
+   p2=k;
+   if(guest){waiting('Соперник выбран');link.pick(p2)}else chooseArena()
+  }else{
+   p1=k;
+   if(mode==='tour'){
+    route=[0,1,2,3].filter(v=>v!==p1);
+    for(let j=2;j>0;j--){const r=Math.floor(Math.random()*(j+1));[route[r],route[j]]=[route[j],route[r]]}
+    ladder()
+   }else if(mode==='net')chooseArena();else pick(1)
+  }
+ },n=>{
+  const v=cast[id(n)];
+  panel.querySelector('.detail').innerHTML='<strong style="--tone:'+v.color+'">'+v.skill+'</strong><span>'+v.hint+'</span>';
+  panel.querySelector('.caption').textContent=v.combo+'　'+[...v.chain].map(k=>keys[k==='P'?0:1]).join(' › ');
+  selectable.forEach((el,j)=>el.querySelector('i').textContent=j===n?versus?(mode==='solo'?'CPU':'P2'):'P1':'')
+ },Math.max(0,selectable.findIndex(el=>+el.dataset.id===(versus?p2:p1))));
+ for(const button of selectable){
+  const handler=button.onclick;
+  button.onclick=e=>{if(mobile()&&button!==choices[focus]){setActive(selectable.indexOf(button));return}handler(e)}
+ }
+ panel.querySelector('.action').onclick=activate
+}
+function chooseArena(){
+ page('arenas','<div class="sheet">'+intro('Ночь 31 декабря','Выбери арену')+'<div class="arenas">'+cast.map((v,i)=>'<button class="card"><img src="assets/stage'+i+'.webp" alt=""><label>'+v.home+'<small>'+v.stage+'</small></label></button>').join('')+'</div><button class="action">В бой</button></div>',()=>pick(mode==='net'?0:1));
+ bind('.card',i=>{
+  stage=i;
+  if(mode==='net'){waiting('Друг выбирает бойца');link.host(p1,i)}else launch()
+ },null,p1);
+ panel.querySelector('.action').onclick=activate;
+}
+function ladder(){
+ p2=route[leg];stage=p2;
+ page('ladder','<div class="sheet">'+intro('Турнир　/　Бой '+(leg+1)+' из 3',cast[p2].home)+'<div class="roster">'+route.map((k,j)=>'<div class="card '+(leg===j?'active':j<leg?'locked':'')+'"><img src="assets/face'+k+'.webp" alt=""><label>'+cast[k].name+'<small>'+(j<leg?'Побеждён':cast[k].home)+'</small></label></div>').join('')+'</div><div class="detail">'+cast[p1].name+'　×　'+cast[p2].name+'</div><button class="action">В бой</button></div>',home);
+ bind('.action',launch)
+}
+async function launch(){
+ loading=true;
+ if(!ready){
+  panel.innerHTML='<div class="loading">ЗАГРУЗКА АРЕНЫ…</div>';await asset;
+  if(!loading)return;
+  if(failed){loading=false;menu('failure','Нет данных','Ошибка загрузки',[['Обновить',()=>location.reload()]],home);return}
+ }
+ loading=false;input.clear();input.twoPlayers(mode==='local');arena(stage,blood);sound.hush();
+ paused=false;m=new Duel(p1,p2,e=>cue(m,e));bank=0;
+ const v=cast[link?.guest?p2:p1];
+ $('#guide').innerHTML='<b>'+v.combo.toUpperCase()+'</b>　'+Array.from(v.chain,k=>k==='P'?'Рука':'Нога').join(' › ')+'<span>Сила　/　'+v.skill+'</span><small>↓ + Рука — апперкот　•　↓ + Нога — подсечка</small>';
+ refreshFight();
+}
+function refreshFight(){
+ screen='game';$('#mute').style.display='';shell.className='fighting';choices=[];back=choose=null;
+ resize();
+ const intro=m.phase==='intro'||m.phase==='round';
+ shell.dataset.phase=m.phase;
+ panel.className=intro&&mode!=='net'?'':'play';
+ panel.innerHTML=panel.className?'':'<button class="skip micro">Пропустить ›</button>';
+ if(!panel.className)panel.querySelector('button').onclick=skip;
+ touch.hidden=!mobile()||intro||!['live','finish'].includes(m.phase);
+ $('#pause').hidden=false;
+ $('#pause').innerHTML=mode==='net'?glyph('M5 5L19 19M5 19L19 5'):glyph('M8 4V20H9V4ZM15 4V20H16V4Z');
+ $('#pause').setAttribute('aria-label',mode==='net'?'Выйти из дуэли':'Пауза');
+}
+function skip(){
+ if(m&&mode!=='net'&&['intro','round'].includes(m.phase)){sound.hush();input.clear();m.skip();refreshFight()}
+}
+function pause(auto=false){
+ if(!m||screen!=='game')return;
+ if(mode==='net'&&auto)return;
+ if(mode==='net'){
+  screen='leave';input.clear();touch.hidden=true;$('#pause').hidden=true;
+  const opt=[['Продолжить',refreshFight],['Выйти',home]];
+  panel.className='dim';panel.innerHTML='<div class="sheet">'+intro('Бой продолжается','Выйти из дуэли?')+items(opt)+'</div>';
+  bind('.choice',i=>opt[i][1]());back=refreshFight;return
+ }
+ paused=true;input.clear();sound.rest(true);
+ const options=[['Продолжить',resume],['Заново',()=>{sound.rest(false);launch()}],['В меню',home]];
+ const v=cast[p1],names=mobile()?['РУКА','НОГА']:controls()[0]==='Y'?['X','A']:['F','G'];
+ page('pause','<div class="sheet">'+intro('Раунд '+m.round,'Пауза')+'<p class="info">'+v.combo+'　'+Array.from(v.chain,k=>names[k==='P'?0:1]).join(' › ')+'　/　'+v.skill+'　'+controls()[0]+'</p>'+items(options)+'</div>',resume,'fighting');
+ panel.className='dim';bind('.choice',i=>options[i][1]());$('#mute').style.display='grid'
+}
+function resume(){
+ if(!paused)return;paused=false;input.clear();sound.rest(false);refreshFight();$('#mute').style.display='';last=performance.now()
+}
+$('#pause').onclick=()=>pause();
+function result(){
+ const win=m.winner,who=m.f[win],tournament=mode==='tour',did=m.didFatal;
+ const tally=m.wins.join(' : '),best=Math.max(...m.f.map(a=>a.best));
+ stopGame();
+ const list=[];
+ if(tournament){
+  if(!win&&leg===2){end();return}
+  list.push(win?['Ещё попытка',launch]:['Следующий бой',()=>{leg++;ladder()}])
+ }else if(mode==='net'){
+  list.push(['Реванш',()=>{waiting('Ждём реванша');link.rematch()}])
+ }else list.push(['Реванш',launch],['Сменить бойца',()=>start(mode)]);
+ list.push(['В меню',home]);
+ menu('result',tally+'　/　'+(did?'Фаталити':'Победа'),cast[who.id].name+' победил',list,home,'Лучшая серия в бою　× '+best+(did?'　 •　'+cast[who.id].fatal:''))
+}
+function end(){
+ page('end','<div class="sheet"><h1>С Новым годом, мужики!</h1><p class="info">Харьков, Брюссель, Польша, Алтай. Хоть на один вечер мы снова на одном диване.</p><div class="micro">От Олега　•　2027</div><button class="action">Сыграть ещё</button></div>',home,'secret');
+ sound.say('year');sound.fx('gong',.39);bind('.action',home)
+}
+
+function waiting(msg){menu('wait','Дуэль по ссылке',msg,[['Выйти',home]],home,'Оставь вкладку открытой.')}
+function netMenu(token){
+ menu('online','Два устройства','Дуэль по ссылке',[[token?'Принять вызов':'Создать ссылку',()=>connect(token)],['В меню',home]],token?home:friends,
+  'Браузеры свяжутся через PeerJS. Играй с теми, кому доверяешь — при прямом соединении сопернику может быть виден твой IP. Во время боя держи вкладку открытой.')
+}
+function connect(token){
+ mode='net';waiting('Подключение…');
+ const session=new Link(token,(ev,d)=>{
+  if(link!==session)return;
+  if(ev==='error'){
+   link=null;stopGame();
+   menu('error','Дуэль по ссылке','Нет связи',[['Повторить',()=>connect(token)],['В меню',home]],home,d);return
+  }
+  if(ev==='ready'){
+   page('invite','<div class="sheet">'+intro('Ожидание игрока 2','Зови друга')+'<p class="info">Отправь эту ссылку в чат и оставь вкладку открытой. Первый друг, который зайдёт, станет твоим соперником.</p><input aria-label="Ссылка на дуэль" class="link" readonly><button class="action">Скопировать ссылку</button></div>',home);
+   const field=$('.link');field.value=d;field.onclick=()=>field.select();
+   bind('.action',async()=>{
+    try{await navigator.clipboard.writeText(d);notice('Ссылка скопирована')}
+    catch{field.focus();field.select();if(document.execCommand('copy'))notice('Ссылка скопирована');else notice('Ссылка выделена')}
+   })
+  }
+  if(ev==='connected'){sound.ok();if(session.guest)waiting('Друг выбирает арену');else start('net')}
+  if(ev==='choose'){p1=d;sound.say('select');pick(1)}
+  if(ev==='start'){p1=d.a;p2=d.b;stage=d.stage;launch()}
+ });
+ link=session;session.open();
+}
+function onUI(code){
+ if(code==='KeyM'){mute();if(screen==='settings')settings(2);return true}
+ const enter=code==='Enter'||code==='Space';
+ if(screen==='game'){
+  if(code==='Escape'||code==='KeyP'){pause();return true}
+  if(enter){skip();return true}
+  return false
+ }
+ if(loading||screen==='pause'&&code==='KeyP'){if(paused)resume();return true}
+ if(code==='Escape'||code==='Backspace'){sound.select();back?.();return true}
+ if(enter||code==='KeyF'||code==='KeyP'){activate();return true}
+ const jump=screen==='arenas'||screen==='pick'&&matchMedia('(max-aspect-ratio:1/1)').matches?2:1;
+ if(['ArrowUp','KeyW'].includes(code))setActive(focus-jump);
+ if(['ArrowDown','KeyS'].includes(code))setActive(focus+jump);
+ if(['ArrowLeft','KeyA'].includes(code))setActive(focus-1);
+ if(['ArrowRight','KeyD'].includes(code))setActive(focus+1);
+ return true
+}
+const pollPads=input.install(onUI,()=>pause(true),readyUp);
+const power=$('[data-bit="128"]');
+function simulate(){
+ let pair;
+ if(mode==='net'){
+  pair=link.step(screen==='game'?input.read(0):0);
+  if(!pair||!m){
+   if(m){
+    if(!stalled)stalled=performance.now();
+    const delay=performance.now()-stalled;
+    if(delay>950&&!$('#note').textContent)notice('Ждём соперника…',3500);
+    if(delay>20000)link.fail('Соперник не отвечает. Откройте игру на обоих устройствах.')
+   }
+   return
+  }
+  if(stalled&&$('#note').textContent==='Ждём соперника…')notice('',0);
+  stalled=0;
+ }else pair=[input.read(0),mode==='local'?input.read(1):bot(m,1,difficulty)];
+ const before=m.phase;
+ m.tick(...pair);animate(m);
+ if(m.phase==='done'){result();return}
+ if(before!==m.phase&&screen==='game')refreshFight();
+ const side=link?.guest?1:0;
+ if(!touch.hidden){
+  const f=m.f[side],finish=m.phase==='finish'&&m.winner===side;
+  power.classList.toggle('ready',finish||f.rage===100);
+  const label=finish?'ДОБИТЬ':f.rage===100?'ЯРОСТЬ':f.cool>0?(Math.ceil(f.cool/6)/10).toFixed(1):'СИЛА';
+  if(power.textContent!==label)power.textContent=label
+ }
+}
+function frame(now){
+ const dt=Math.min(100,now-last||16);last=now;
+ pollPads();
+ if(m&&!paused){
+  bank+=dt;
+  while(bank>=1000/60&&m){bank-=1000/60;simulate()}
+  if(m)render(m,mode,controls(),!touch.hidden,link?.guest?1:0)
+ }else if(m&&paused){
+  if(resized){resize();render(m,mode,controls(),mobile());resized=false}
+ }else if(!m)embers(now);
+ requestAnimationFrame(frame)
+}
+let resized=false,stalled=0;
+window.addEventListener('resize',()=>{resized=true});
+if(invite())netMenu(invite());else home();
+requestAnimationFrame(frame);

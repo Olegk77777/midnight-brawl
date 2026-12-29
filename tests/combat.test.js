@@ -42,3 +42,53 @@ test('Все пары и стороны способны завершить по
    assert.equal(m.phase,'done');assert.equal(m.wins[m.winner],2);
  }
 });
+
+test('Бот отпускает кнопку силы после прерванной попытки',()=>{
+ const m=play(1),cpu=m.f[1];
+ cpu.held=S;cpu.rage=100;cpu.brain.keys=S;
+ frames(m,1,0,bot(m,1,1,()=>.5));
+ assert.equal(cpu.held&S,0);
+ for(let t=0;t<28;t++)m.tick(0,bot(m,1,1,()=>.5));
+ assert(m.eventsLog.includes('special'));
+});
+test('Таран выдерживает первый прямой удар, но захват его прерывает',()=>{
+ let m=play(0);m.f[1].id=2;frames(m,6,S,P);
+ assert(m.f[0].hp<100);assert.equal(m.f[0].move?.type,'ram');
+ m=play(0);frames(m,9,S,S);assert(m.f[0].throwTime>0);
+});
+test('Удар в прыжке, если две кнопки пришли за один кадр',()=>{
+ const m=play(3);m.tick(U|K);assert.equal(m.f[0].move?.type,'fly');assert(m.f[0].y>0)
+});
+test('Приёмы доступны и с правой стороны',()=>{
+ for(const id of [0,1,2,3]){
+  let m=play((id+3)%4);
+  for(let key of cast[id].chain){frames(m,1,0,key==='P'?P:K);frames(m,24,0,L)}
+  assert(m.eventsLog.includes('chain'),cast[id].name);
+ }
+});
+test('Никакая комбинация не оглушает бойца навсегда',()=>{
+ let seed=42;
+ const rnd=()=>((seed=Math.imul(seed,1664525)+1013904223)>>>0)/4294967296;
+ for(let id=0;id<4;id++)for(let level=0;level<3;level++){
+  const m=play(id);
+  for(let t=0;t<3000&&m.phase==='live';t++)m.tick(0,bot(m,1,level,rnd));
+  assert.equal(m.f[0].hp,0);
+ }
+});
+
+
+test('Мгновенное касание после нокаута засчитывается, удержание с прошлого удара — нет',()=>{
+ const m=play(3);
+ m.wins[0]=1;m.f[1].hp=1;frames(m,30,S);
+ assert.equal(m.phase,'finish');frames(m,20,S);assert.equal(m.phase,'finish');
+ frames(m,1);frames(m,1,S);assert.equal(m.phase,'fatal');
+ const n=play(0);n.wins[0]=1;n.f[1].hp=0;n.over();n.tick(S);frames(n,30);
+ assert.equal(n.phase,'fatal');
+ const j=play(0);j.wins[0]=1;j.f[1].hp=0;j.over();frames(j,430);
+ assert.equal(j.phase,'done');assert.equal(j.didFatal,false)
+});
+test('Компьютер может выполнить фаталити после последней атаки силой',()=>{
+ const m=play(0);m.wins[1]=1;m.f[0].hp=0;m.f[1].held=S;m.over();
+ for(let i=0;i<120;i++)m.tick(0,bot(m,1,1));
+ assert.equal(m.phase,'fatal');
+});
