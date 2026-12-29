@@ -1,0 +1,11 @@
+.DS_Store
+node_modules/
+*.log
+*.wav
+*.mp4
+*.HEIC
+*.JPG
+*.PNG
+.env*
+__pycache__/
+
