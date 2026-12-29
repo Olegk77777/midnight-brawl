@@ -490,10 +490,10 @@ export function render(m,mode,controls,touch,roomSide=0){
   rect(484,337,312*(1-t/255),6,red);
  }else if(s==='ko'){
   headline(m.tied?'НИЧЬЯ':m.frames<=0?'ВРЕМЯ!':'НОКАУТ',240,81,true);
-  if(!m.tied&&t>40)text('«'+(m.f[m.winner].hp===100?'Чистая победа!':cast[m.f[m.winner].id].out)+'»',640,647,29)
+  if(!m.tied&&t>=27)text('«'+(m.f[m.winner].hp===100?'Чистая победа!':cast[m.f[m.winner].id].out)+'»',640,647,29)
  }else if(s==='fatal'&&t>=112){
   headline(cast[m.f[m.winner].id].fatal.toUpperCase(),168,72,true);
-  if(t>167)text('ВЫШЕЛ ИЗ ЧАТА',640,249,23,cream,'center','Pix');
+  if(t>=142)text('ВЫШЕЛ ИЗ ЧАТА',640,249,23,cream,'center','Pix');
  }
  c.restore()
 }

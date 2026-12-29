@@ -40,3 +40,23 @@ test('Реплики и эффекты идут подряд без перекр
  assert.ok(data('sound.mp3').length>=end*112000/8)
  for(const [i,hero] of cast.entries())for(const word of ['in'+i,'win'+i,'fatal'+i,'n'+i,hero.fx])assert.ok(cues[word])
 })
+
+// Диктор говорит медленнее, чем в исходной записи. Время рассчитывается с учётом скорости.
+test('Переход к результату и следующему раунду оставляет время досказать реплики',async()=>{
+ const {Duel}=await import('../src/combat.js')
+ const scene=new Duel(2,0);
+ scene.skip();scene.wins[0]=1;scene.f[1].hp=0;scene.over();
+ scene.tick(128)
+ let outAt;
+ while(scene.phase!=='done'&&scene.clock<700){
+  scene.tick();if(outAt===undefined&&scene.eventsLog.includes('out'))outAt=scene.clock
+ }
+ assert.ok((scene.clock-outAt)/60>cues.out[1]/.865+.12,'диктор должен произнести «Вышел из чата» полностью')
+ const first=new Duel(2,0);
+ first.skip();first.f[1].hp=0;first.over();
+ let victoryAt;
+ while(first.phase==='ko'&&first.clock<400){
+  first.tick();if(!victoryAt&&first.eventsLog.includes('victory'))victoryAt=first.clock
+ }
+ assert.ok((first.clock-victoryAt)/60>cues.win2[1]/1.035+.08)
+});

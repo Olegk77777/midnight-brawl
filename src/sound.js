@@ -76,12 +76,13 @@ function play(key,level,rate,pan,speech){
  s.start(0,start,length);return s
 }
 export function say(key,delay=0){
+ if(voice&&key.startsWith('super'))return;
  const n=++lastLine,begin=performance.now();
  function call(){
   if(n!==lastLine||muted||!ctx)return;
   if(!buffers.sound&&performance.now()-begin<1400){setTimeout(call,40);return}
   const match=key.match(/^(?:win|fatal|super|in)([0-3])$/);
-  play(key,1.07,match?[.88,.99,1.035,.975][+match[1]]:key==='year'?1:.865,0,true)
+  play(key,1.07,match?[.915,.99,1.035,.975][+match[1]]:key==='year'?1:.865,0,true)
  }
  if(delay)setTimeout(call,delay*1000);else call()
 }

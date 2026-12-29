@@ -96,11 +96,11 @@ export class Duel{
     return;
    case 'fatal':
     if(this.time===86)this.event('slam',this.winner);
-    if(this.time===170)this.event('out',this.winner);
+    if(this.time===142)this.event('out',this.winner);
     if(this.time>=248)this.set('done');
     return;
    case 'ko':
-    if(this.time===44&&!this.tied)this.event('victory',this.winner);
+    if(this.time===27&&!this.tied)this.event('victory',this.winner);
     if(this.time>=160){if(this.wins.includes(2))this.set('done');else this.next()}
     return;
   }
