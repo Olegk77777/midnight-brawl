@@ -4,6 +4,15 @@ import {cues} from './cues.js';
 // Мелодия и ритм взяты из одной петли. Оба источника идут от одного времени.
 let ctx,master,music,rhythm,echo,voice,started=false,muted=false,mix=0,lastLine=0,resting=false;
 const buffers={},sounds=new Set(),introSounds=new Set();
+let reviewRate=null;
+const replaySounds=new Set();
+export function review(rate){
+ if(rate===null||rate===0){
+  for(const source of replaySounds)source.stop();
+  replaySounds.clear()
+ }
+ reviewRate=rate
+}
 const files={sound:'sound.mp3',victories:'victories.mp3',night:'night.flac',fight:'fight.flac'};
 const requests={};
 async function fetchAudio(key,file){
@@ -27,7 +36,16 @@ export function enable(){
   ctx=new (window.AudioContext||window.webkitAudioContext)();
   master=ctx.createGain();master.gain.value=muted?0:.84;
   const limit=ctx.createDynamicsCompressor();limit.threshold.value=-9;limit.ratio.value=5;limit.attack.value=.002;limit.release.value=.21;
-  master.connect(limit).connect(ctx.destination);
+  // На резком ударе могут совпасть голос, гонг и звон осколков. Первые
+  // отсчёты проходят до срабатывания компрессора. Оставляем запас до 2
+  // на входе кривой и мягко сводим только вершины к −1,5 дБ.
+  const headroom=ctx.createGain(),ceiling=ctx.createWaveShaper();
+  headroom.gain.value=.5;
+  ceiling.curve=Float32Array.from({length:4097},(_,i)=>{
+   const x=i/1024-2,r=Math.abs(x);
+   return r<=.66?x:Math.sign(x)*(.66+.18*Math.tanh((r-.66)/.18))
+  });
+  master.connect(limit).connect(headroom).connect(ceiling).connect(ctx.destination);
   music=ctx.createGain();music.gain.value=.47;music.connect(master);
   rhythm=ctx.createGain();rhythm.gain.value=mix;rhythm.connect(music);
   echo=ctx.createDelay();echo.delayTime.value=.149;
@@ -60,6 +78,8 @@ export function battle(level){
 }
 export function rest(v){resting=v;if(ctx)(v?ctx.suspend():ctx.resume()).catch(()=>{})}
 function play(key,level,rate,pan,speech,metal=false){
+ if(reviewRate===0)return;
+ if(reviewRate&&!speech)rate*=.62+.38*reviewRate;
  const win=typeof key==='number',buffer=win?buffers.victories:buffers.sound;
  const cue=win?victoryCues[key]:cues[key];
  if(!ctx||!buffer||!cue||muted)return;
@@ -82,7 +102,8 @@ function play(key,level,rate,pan,speech,metal=false){
   const t=ctx.currentTime;
   music.gain.cancelScheduledValues(t);music.gain.setTargetAtTime(.23,t,.04);music.gain.setTargetAtTime(.47,t+length/rate,.18);
  }
- sounds.add(s);s.onended=()=>{sounds.delete(s);introSounds.delete(s);if(voice===s)voice=null};
+ if(reviewRate)replaySounds.add(s);
+ sounds.add(s);s.onended=()=>{sounds.delete(s);introSounds.delete(s);replaySounds.delete(s);if(voice===s)voice=null};
  s.start(0,start,length);return s
 }
 export function say(key,delay=0,metal=false,entry=false){

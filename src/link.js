@@ -28,7 +28,7 @@ export class Link{
  async open(){
   try{
    await library();if(this.closed)return;
-   const id='mid27v4-'+this.code;
+   const id='mid27v5-'+this.code;
    const p=this.peer=new Peer(this.guest?undefined:id,{secure:true,debug:0});
    this.timeout=setTimeout(()=>this.fail('Нет ответа от сервера связи.'),16000);
    p.on('error',e=>{

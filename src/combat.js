@@ -1,8 +1,10 @@
 import {podiums} from './victories.js';
 import {walks} from './entries.js';
+import {capture} from './recap.js';
 import {roster,findFinish} from './finishers.js';
 // Симуляция на 60 тиков в секунду. Отрисовка и звук не меняют правила боя.
 export const L=1,R=2,U=4,D=8,P=16,K=32,B=64,S=128;
+export const impactTicks=20;
 export const cast=[
  {name:'Димон',home:'Брюссель',stage:'Гран-Плас',nick:'Пресс',color:'#ff722c',fx:'crush',h:315,w:1.14,speed:4.6,power:1.19,reach:-9,
   chain:'PPK',combo:'Кувалда',skill:'Стальной таран',hint:'Держит первый удар и сбивает плечом',line:'Принимай посылку!',out:'Ещё кто-нибудь?'},
@@ -41,7 +43,7 @@ export const fighters=cast.concat([
 export const clamp=(x,l=0,h=1)=>Math.max(l,Math.min(h,x));
 function body(id,i,best=0,rage=0){
  return {id,i,x:i?926:354,y:0,vx:0,vy:0,face:i?-1:1,hp:100,lag:100,rage,combo:0,seq:'',timer:0,best,move:null,
-  guard:false,low:false,walk:0,stun:0,flash:0,freeze:0,cool:0,fall:0,held:0,pending:[],grace:0,throwTime:0,
+  guard:false,parry:0,rearm:0,riposte:0,low:false,walk:0,stun:0,flash:0,freeze:0,cool:0,fall:0,held:0,pending:[],grace:0,throwTime:0,
   brain:{left:0,keys:0,plan:'',next:0}};
 }
 const charge=(f,n)=>f.rage=Math.min(100,f.rage+n);
@@ -52,7 +54,10 @@ const highFlight=new Set(['eagle','pedal','cyclone','flare']);
 const letter=key=>key===P?'P':key===K?'K':'!';
 const chainFor=(f,key)=>fighters[f.id].chains.find(c=>(f.seq+letter(key)).endsWith(c.keys));
 // Первый приём остаётся визитной карточкой в описании бойца.
-fighters.forEach((v,i)=>{v.fatal=roster[i][0].name});
+fighters.forEach((v,i)=>{
+ v.fatal=roster[i][0].name;
+ v.portrait='assets/face'+i+'.webp'+(i===3?'?v=strike1':'')
+});
 // Подготовка, активные кадры, восстановление, дальность, урон, поза, высота контакта.
 // Две последние колонки задают число попаданий и паузу между ними.
 const attacks={
@@ -84,7 +89,7 @@ const attacks={
 function move(f,cmd,enemy){
  const {key,dirs}=cmd,c=fighters[f.id],dist=Math.abs(f.x-enemy.x),air=f.y>0;
  const front=!!(dirs&(f.face>0?R:L)),back=!!(dirs&(f.face>0?L:R)),low=!!(dirs&D);
- const special=key===S,boost=special&&f.rage>=100;
+ const special=key===S,boost=special&&f.rage>=100,counter=!!f.riposte&&(key===P||key===K);
  let type,finish=null;
  if(special){
   if(f.cool>0&&!boost)return;
@@ -106,7 +111,8 @@ function move(f,cmd,enemy){
  const speed=f.id===2?-2:0;
  if(finish){wind=Math.min(9,wind);reach=Math.max(reach,241);power=10}
  const title=commonSkills[type]||(['quake','cyclone','blink','flare'].includes(type)||f.id===4&&low?c.second:c.skill);
- return {type,key,wind:wind+speed,span,recover:recover+speed,reach:reach+c.reach,power:Math.round(power*c.power*.83),pose,damageY,boost,
+ if(counter){wind=Math.min(wind,6);power+=4}
+ return {type,key,counter,wind:wind+speed,span,recover:recover+speed,reach:reach+c.reach,power:Math.round(power*c.power*.83),pose,damageY,boost,
   hits,interval,t:0,count:0,landed:false,marked:false,dir:f.face,special,air:air&&!special,flight:highFlight.has(type),fromY:f.y,title,finish};
 }
 // Запоминаем направления в момент касания, в том числе в короткую паузу при попадании.
@@ -122,7 +128,7 @@ export class Duel{
  constructor(a,b,emit=()=>{},floor=null,stage=floor?.stage??0,pair=[0,0],victories=[0,0]){
   this.entries=[walks[a][pair[0]],walks[b][pair[1]]];
   this.victoryIds=victories;this.celebration=null;
-  this.stage=stage;this.ending=null;this.tag=0;
+  this.stage=stage;this.ending=null;this.tag=0;this.contact=null;
   this.floor=floor;this.f=[body(a,0),body(b,1)];this.phase='intro';this.time=0;this.round=1;this.frames=3600;this.wins=[0,0];this.winner=-1;
   this.stop=0;this.shots=[];this.didFatal=false;this.confirmed=false;this.emit=emit;this.eventsLog=[];this.clock=0;this.tied=false;
   this.trial()
@@ -138,6 +144,7 @@ export class Duel{
   if(r.id===5)r.rage=Math.max(r.rage,55)
  }
  event(type,i=0,extra={}){this.eventsLog.push(type);this.emit({type,i,...extra})}
+ get choiceAt(){return this.contact?.blow?impactTicks:0}
  set(phase){this.phase=phase;this.time=0;this.event(phase,this.winner)}
  skip(){
   if(this.phase==='celebrate')this.set('done');
@@ -149,20 +156,26 @@ export class Duel{
   this.set('celebrate')
  }
  next(){
+  this.contact=null;
   this.round=1+this.wins[0]+this.wins[1];this.frames=3600;this.winner=-1;
   this.f=this.f.map((a,i)=>body(i===1&&this.floor?this.floor.foe:a.id,i,a.best,Math.round(a.rage*.5)));
   this.trial();this.tied=false;this.set('round')
  }
- over(){
+ over(blow=null){
   const [l,r]=this.f;
+  // Таймер тоже может застать бойца в полёте. Запоминаем последнюю позу
+  // до обнуления высоты и движений, но особая камера нужна только при ударе.
+  this.contact=capture(this);
+  if(blow)this.contact.blow=blow;
   this.shots=[];this.stop=0;
-  this.f.forEach(a=>Object.assign(a,{move:null,walk:0,guard:false,low:false,stun:0,freeze:0,fall:0,flash:0,throwTime:0,y:0,vy:0,vx:0,pending:[]}));
+  this.f.forEach(a=>Object.assign(a,{move:null,walk:0,guard:false,parry:0,rearm:0,riposte:0,low:false,stun:0,freeze:0,fall:0,flash:0,throwTime:0,y:0,vy:0,vx:0,pending:[]}));
   if(this.floor?.kind==='relay'&&!this.second&&r.hp===0&&l.hp>0&&this.frames>0){
-   resetCombo(l);this.set('relay');return
+   this.contact=null;resetCombo(l);this.set('relay');return
   }
   const enemy=r.hp+(this.floor?.kind==='relay'&&!this.second?60:0);
   this.winner=l.hp===enemy?-1:+(enemy>l.hp);
   this.tied=this.winner===-1;
+  if(this.tied)this.contact=null;
   if(!this.tied&&++this.wins[this.winner]===2&&this.f[1-this.winner].hp===0){
    this.set('finish')
   }else this.set('ko')
@@ -178,7 +191,15 @@ export class Duel{
    if(this.phase==='finish'&&f.i===this.winner&&(now&S)&&((press&S)||(now>>>8))&&!this.confirmed){
     this.confirmed=true;this.ending=findFinish(f.id,this.stage,now>>>8)
    }
-   if(this.phase==='live'&&(press&(P|K|S|U)))enqueue(f,now,press)
+   if(this.phase==='live'){
+    // Шесть кадров с момента нажатия. Удержание, дребезг кнопки и
+    // окончание своей атаки с уже зажатым блоком не открывают окно снова.
+    if(!(now&B))f.parry=0;
+    else if((press&B)&&!f.rearm&&!f.move&&!f.stun&&!f.y&&!f.fall&&!f.throwTime){
+     f.parry=7;f.rearm=25
+    }
+    if(press&(P|K|S|U))enqueue(f,now,press)
+   }
   }
   switch(this.phase){
    case 'intro':{
@@ -207,7 +228,7 @@ export class Duel{
    case 'finish':
     if(this.time>=21&&this.confirmed){
      this.didFatal=true;this.finishDelay=Math.max(0,83-this.time)/60;this.set('fatal');
-    }else if(this.time>=255)this.set('ko');
+    }else if(this.time>=255+this.choiceAt)this.set('ko');
     return;
    case 'fatal':
     if(this.ending.sounds.some(beat=>beat[0]===this.time))this.event('beat',this.winner);
@@ -255,12 +276,13 @@ export class Duel{
    if(!b.grace&&!b.throwTime&&Math.abs(s.x-b.x)<67&&s.y+30>b.y){contacts.push([a,b,s.m,s.y]);return false}
    return s.x>-50&&s.x<1330
   });
-  for(const args of contacts)this.impact(...args);
-  if(this.f.some(f=>f.hp<=0)||this.frames<=0)this.over();
+  let blow=null;
+  for(const args of contacts)blow=this.impact(...args)||blow;
+  if(this.f.some(f=>f.hp<=0)||this.frames<=0)this.over(blow);
   else if(this.time===560&&this.f.every(a=>a.hp===100))this.event('taunt');
  }
  advance(a,b){
-  for(const k of ['flash','grace','cool','freeze','throwTime','fall'])if(a[k])a[k]--;
+  for(const k of ['flash','grace','cool','freeze','throwTime','fall','parry','rearm','riposte'])if(a[k])a[k]--;
   if(!a.flash)a.lag=Math.max(a.hp,a.lag-.58);
   if(a.timer&&!--a.timer)resetCombo(a);
   a.x+=a.vx;a.vx*=.81;
@@ -277,15 +299,16 @@ export class Duel{
    a.face=a.x<b.x?1:-1;
    a.guard=!a.y&&!!(a.held&B);a.low=!a.y&&!!(a.held&D);
    const dir=+(!!(a.held&R))-+(!!(a.held&L));
+   if(a.guard&&a.riposte&&(a.pending[0]?.key===P||a.pending[0]?.key===K))a.guard=false;
    if(a.guard)a.pending.length=0;
    const cmd=a.pending.shift();
    if(cmd?.jump&&!a.y){
-    a.vy=19.9;a.y=1;a.low=false;this.event('jump',a.i)
+    a.riposte=0;a.vy=19.9;a.y=1;a.low=false;this.event('jump',a.i)
    }
    if(cmd&&cmd.key!==U){
     let next=move(a,cmd,b);
     if(next){
-     a.move=next;a.low=next.type==='sweep';
+     a.move=next;a.low=next.type==='sweep';a.riposte=0;a.parry=0;
      if(next.special)this.event('special',a.i,{boost:next.boost,kind:next.type,title:next.title});
     }
    }
@@ -299,6 +322,7 @@ export class Duel{
   const q=m.t-m.wind,dist=Math.abs(a.x-b.x),active=q>=0&&q<m.span;
   if(q===-2)this.event('swing',a.i);
   if(m.air)a.x+=a.face*4;
+  if(m.counter&&q<=0&&dist<337&&dist>161)a.x+=a.face*Math.min(16,dist-161);
   // Шаг за соперником в связке. Издалека обычным кулаком всё равно не достать.
   if(!m.special&&!m.air&&a.seq&&q<=0&&dist<345&&dist>174)a.x+=a.face*Math.min(9,dist-174);
   if(m.type==='blink'&&q===-3){
@@ -343,10 +367,20 @@ export class Duel{
   const blocked=b.guard&&!grab&&m.type!=='breaker'&&(!low||b.low);
   const x=b.x-dir*56,last=m.count===m.hits,multi=m.hits>1;
   if(blocked){
-   b.vx=dir*6;b.flash=3;
-   b.hp=Math.max(1,b.hp-(m.boost?(multi?2:6):m.special?(multi?1:2):0));charge(b,6);
-   if(m.flight)m.span=m.t-m.wind+1;
-   this.event('block',b.i,{x,height});this.stop=3;resetCombo(a);return
+   const perfect=b.parry>0;
+   const damage=perfect?0:Math.min(Math.max(0,b.hp-1),m.boost?(multi?2:6):m.special?(multi?1:2):0);
+   b.hp-=damage;b.vx=perfect?0:dir*6;b.flash=3;charge(b,perfect?16:6);
+   if(perfect){
+    b.parry=0;b.riposte=25;
+    // Отражение снаряда не оглушает стрелка на другом конце арены.
+    // При прямом контакте сохраняем высоту для падения после удара в воздухе.
+    if(!projectile.has(m.type)){
+     a.move=null;a.pending.length=0;a.stun=16;a.vx=-dir*2;
+     if(a.y)a.vy=Math.min(0,a.vy)
+    }
+   }else if(m.flight)m.span=m.t-m.wind+1;
+   this.stop=perfect?8:3;resetCombo(a);
+   this.event('block',b.i,{x,height,perfect,damage});return
   }
   const wasReady=a.rage===100;
   a.combo++;a.best=Math.max(a.best,a.combo);a.timer=48;
@@ -354,8 +388,8 @@ export class Duel{
   a.seq=chain||m.special?'':(a.seq+letter(m.key)).slice(-3);
   const launch=!!chain||m.type==='upper'||grab||last&&(m.boost||['ram','eagle','pedal','cyclone','flare','breaker'].includes(m.type));
   const scale=(b.id===0||b.id===4)?.92:1;
-  let damage=Math.max(1,Math.round((m.power+(chain?6:0))*Math.max(.68,1-(a.combo-1)*.065)*scale));
-  b.hp=Math.max(0,b.hp-damage);b.flash=7;b.guard=b.low=false;b.walk=0;
+  const damage=Math.min(b.hp,Math.max(1,Math.round((m.power+(chain?6:0))*Math.max(.68,1-(a.combo-1)*.065)*scale)));
+  b.hp-=damage;b.flash=7;b.guard=b.low=false;b.walk=0;b.parry=b.riposte=0;
   if(!m.boost)charge(a,(multi?7:18)+(chain?20:0));
   if(!wasReady&&a.rage>=100)this.event('charged',a.i);
   charge(b,Math.ceil(damage*.7));resetCombo(b);m.landed=true;
@@ -373,9 +407,11 @@ export class Duel{
    if(last&&(a.combo>=5||multi||chain)){b.grace=24;b.vx=dir*19}
   }
   if(last&&m.flight)m.span=Math.min(m.span,m.t-m.wind+4);
-  this.stop=multi&&!last?2:m.boost?8:launch?7:4;
-  this.event('hit',a.i,{x,height,dir,kind:m.type,heavy:launch||m.special||m.key===K,boost:m.boost,damage,multi,last});
-  if(chain)this.event('chain',a.i,{title:chain.title})
+  this.stop=multi&&!last?2:m.boost?8:launch||m.counter?7:4;
+  const hit={x,height,dir,kind:m.type,heavy:launch||m.special||m.key===K||m.counter,counter:m.counter,boost:m.boost,damage,multi,last};
+  this.event('hit',a.i,hit);
+  if(chain)this.event('chain',a.i,{title:chain.title});
+  if(!b.hp&&damage)return {...hit,i:a.i}
  }
 }
 
@@ -385,6 +421,12 @@ export function bot(m,i,level=1,random=Math.random){
  if(m.phase!=='live')return 0;
  const a=m.f[i],b=m.f[1-i],cpu=a.brain,d=Math.abs(a.x-b.x),toward=a.x<b.x?R:L,back=toward===L?R:L;
  if(m.stop)return cpu.keys;
+ // Компьютер решает, отвечать ли, уже после точного блока. Его ответ идёт
+ // через ту же очередь кнопок, с паузой на реакцию и только на близкой дистанции.
+ if(level&&a.riposte===25&&d<282&&random()<(level===2?.8:.42)){
+  cpu.plan=random()<.57?'P':'K';
+  cpu.left=level===2?5:10;cpu.keys=B
+ }
  if(cpu.left-->0)return cpu.keys;
  cpu.left=10+Math.floor(random()*11)-level*3+(level===0?7:0);
  const power=()=>{

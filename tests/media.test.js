@@ -1,10 +1,27 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {readFileSync} from 'node:fs'
+import {readFileSync,readdirSync} from 'node:fs'
 import {atlas} from '../src/atlas.js'
 import {cues} from '../src/cues.js'
 import {cast,fighters} from '../src/combat.js'
 const data=file=>readFileSync(new URL('../assets/'+file,import.meta.url))
+test('Браузер загружает одну версию игры, портретов и главных иллюстраций',()=>{
+ const file=p=>readFileSync(new URL('../'+p,import.meta.url),'utf8')
+ const html=file('index.html'),css=file('style.css')
+ const suffix=html.match(/src="src\/main\.js(\?v=[a-z0-9-]+)"/)[1]
+ const {imports}=JSON.parse(html.match(/<script type="importmap">([\s\S]+?)<\/script>/)[1])
+ for(const name of readdirSync(new URL('../src/',import.meta.url)).filter(n=>n.endsWith('.js'))){
+  const path='./src/'+name
+  if(name==='main.js'||name==='touch.js')assert.ok(html.includes('src/'+name+suffix))
+  else assert.equal(imports[path],path+suffix)
+ }
+ for(const f of ['cover.webp','end.webp','victories.webp'])assert.ok(css.includes('assets/'+f+suffix))
+ assert.ok(html.includes('assets/cover.webp'+suffix)&&html.includes('assets/card.jpg'+suffix))
+ for(const [i,v] of fighters.entries()){
+  assert.equal(v.portrait.split('?')[0],'assets/face'+i+'.webp')
+ }
+ assert.ok(cast[3].portrait.endsWith(suffix))
+})
 test('Все кадры бойцов и стражей помещаются в свои ячейки',()=>{
  assert.equal(atlas.length,fighters.length)
  for(const [i,poses] of atlas.entries()){

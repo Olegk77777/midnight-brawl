@@ -152,8 +152,10 @@ export function makeEnvironment(tools,lighting,reduced){
  function backdrop(t,extra,z,target,half,scene,low,fireworks){
   lite=low
   const H=horizon
-  const k=reduced?1:1-clamp(z-1)*.37
-  const room=Math.max(0,640*k-half)
+  // За границей кадра оставляем по 8 точек неба и города. При отдаче
+  // камеры тогда не виден последний столбец пикселей предыдущего кадра.
+  const k=reduced?1:Math.max((half+8)/640,1-clamp(z-1)*.37)
+  const room=Math.max(0,640*k-half-8)
   const offset=target-640,shift=reduced?0:clamp(offset*.28,offset-room,offset+room)
   // Верх и низ имеют перекрытие. Горизонт не разъезжается даже при длинном прыжке.
   const top=Math.ceil((extra+H*(1-k))/k)+3

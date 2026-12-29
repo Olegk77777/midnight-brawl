@@ -74,7 +74,7 @@ export function choicesView(hand,key){
 export function archiveView(index,touch,category){
  const {shelves,all,style}=category,list=shelves[index];
  const tabs=groups.slice(0,shelves.length).map((s,i)=>'<button class="shelf" aria-pressed="'+(i===index)+'">'+
-  '<img src="assets/'+(i<6?'face'+i:'stage4')+'.webp" alt=""><span>'+s+'</span></button>').join('');
+  '<img src="'+(i<6?fighters[i].portrait:'assets/stage4.webp')+'" alt=""><span>'+s+'</span></button>').join('');
  const cards=list.map(f=>'<button class="fin-card">'+frame(f)+'<span><b>'+
   (f.owner===undefined?fighters[f.stage].home:'№ '+number(f.number))+'</b>'+f.name+'</span>'+star(f)+'</button>').join('');
  const tip=touch?'Коснись кадра, чтобы посмотреть':'← →　Раздел　　 ↑ ↓　Сцена　　 Enter　Смотреть　　 W　Сменить каталог';

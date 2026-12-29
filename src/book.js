@@ -1,7 +1,7 @@
 import {cast,fighters} from './combat.js';
 import {towers} from './towers.js';
 
-const face=id=>'<img draggable="false" src="assets/face'+id+'.webp" alt="">';
+const face=id=>'<img draggable="false" src="'+fighters[id].portrait+'" alt="">';
 const badge=n=>String(n).padStart(2,'0');
 const floors=n=>n===3?'3 этажа':n+' этажей';
 function door(f,n,leg){

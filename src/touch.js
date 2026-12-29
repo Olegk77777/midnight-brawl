@@ -10,7 +10,7 @@
  function guard(e){
   const node=e.target;
   if(node.closest?.('input,textarea'))return;
-  if(e.touches?.length>1||(!touch.hidden&&!node.closest?.('#tools'))){
+  if(e.touches?.length>1||(!touch.hidden&&!node.closest?.('#tools')&&!node.closest?.('#practiceTools'))){
    stop(e)
   }
  }

@@ -81,12 +81,13 @@ export function install(onUI,onBlur,unlock){
    let x=p.axes[0]||0,y=p.axes[1]||0;
    const mask=(down(14)||x<-.4?L:0)|(down(15)||x>.4?R:0)|(down(12)||y<-.52?U:0)|(down(13)||y>.49?D:0)|
     (down(2)?P:0)|(down(0)?K:0)|(down(4)||down(6)?B:0)|(down(3)||down(5)?S:0)|(down(1)?256:0)|(down(9)?512:0);
-   const edge=mask&~commands[i];commands[i]=mask;
+   const training=mask|(down(10)?1024:0)|(down(11)?2048:0);
+   const edge=training&~commands[i];commands[i]=training;
    // Один геймпад в локальном режиме дополняет клавиатуру первого игрока.
    const player=local&&list.length===1?1:i;
    if(edge){
     scheme='pad';unlock();
-    for(const [key,code] of [[512,'KeyP'],[256,'Escape'],[K,'Enter'],[L,'ArrowLeft'],[R,'ArrowRight'],[U,'ArrowUp'],[D,'ArrowDown']]){
+    for(const [key,code] of [[512,'KeyP'],[256,'Escape'],[1024,'KeyQ'],[2048,'KeyE'],[K,'Enter'],[L,'ArrowLeft'],[R,'ArrowRight'],[U,'ArrowUp'],[D,'ArrowDown']]){
      if(edge&key&&onUI(code))break;
     }
    }
