@@ -41,10 +41,7 @@ export function archiveView(index,touch){
  return '<div class="archive"><header><h1>Фаталити</h1><div class="micro">★ В боях　'+progress()+'</div></header>'+
   '<nav>'+tabs+'</nav><div class="cuts">'+cards+'</div><footer>'+tip+'</footer></div>'
 }
-export function reelView(f,auto){
+export function reelCaption(f){
  const label=f.owner===undefined?'Арена　/　'+fighters[f.stage].home:groups[f.owner];
- return '<div class="reel-caption"><b>'+number(f.number)+' / '+library.length+'</b>　'+label+'<span>'+f.name+'</span></div>'+
-  '<div class="transport"><button data-move="-1" aria-label="Предыдущая">◀</button>'+
-  '<button data-move="0">Ещё раз</button><button id="autoReel" aria-pressed="'+auto+'">'+(auto?'По одной':'Все подряд')+'</button>'+
-  '<button data-move="1" aria-label="Следующая">▶</button></div>'
+ return '<b>'+number(f.number)+' / '+library.length+'</b>　'+label+'<span>'+f.name+'</span>'
 }

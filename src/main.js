@@ -1,6 +1,6 @@
 import {Duel,bot,cast,fighters,L,U,R,D,S} from './combat.js';
 import {roster,library,handFor,packFinish} from './finishers.js';
-import {historyOfFights,progress,collect,sections,archiveView,reelView,choicesView} from './collection.js';
+import {historyOfFights,progress,collect,sections,archiveView,reelCaption,choicesView} from './collection.js';
 import {towers,newTour,restoreTour,winFloor,levelFor} from './towers.js';
 import {towersView,ladderView,padNames,sequence,moveList,bookView} from './book.js';
 import {loadArt,arena,render,embers,cue,animate,resize} from './arena.js';
@@ -142,9 +142,9 @@ function archive(f=library[0]){
 }
 function playRelative(step){
  const f=demo.ending;
- preview(library[next(library,f.number-1+step)],autoplay)
+ preview(library[next(library,f.number-1+step)])
 }
-async function preview(f,auto=false){
+async function preview(f){
  // Отдельный бой для просмотра. На башни, серию личных приёмов и звёзды он не влияет.
  if(!ready){
   loading=true;panel.innerHTML='<div class="loading">ЗАГРУЗКА АРЕНЫ…</div>';await asset;
@@ -152,18 +152,23 @@ async function preview(f,auto=false){
   loading=false;
   if(failed){menu('failure','Нет данных','Ошибка загрузки',[['Обновить',()=>location.reload()]],home);return}
  }
- page('reel','',()=>archive(f),'fighting showcase');
+ // Между сценами сохраняем сами кнопки, включая фокус и ещё не отпущенное касание.
+ if(demo)sound.hush();
+ else{
+  page('reel','',()=>archive(demo.ending),'fighting showcase');
+  reel.hidden=false;setAuto(false)
+ }
+ reel.querySelector('.reel-caption').innerHTML=reelCaption(f);
  const actor=f.owner??((f.number-1)%4),place=f.stage??Math.min(4,actor);
  arena(place,blood);resize();bank=0;
  demo=new Duel(actor,(actor+2)%4,e=>cue(demo,e),null,place);
  demo.winner=0;demo.f[1].hp=0;demo.ending=f;demo.finishDelay=0;demo.didFatal=true;
- demo.set('fatal');autoplay=auto;
- reel.hidden=false;reel.innerHTML=reelView(f,autoplay);
- reel.querySelectorAll('[data-move]').forEach(b=>b.onclick=()=>playRelative(+b.dataset.move));
- $('#autoReel').onclick=toggleAuto;
+ demo.set('fatal')
 }
-function toggleAuto(){
- autoplay=!autoplay;
+reel.querySelectorAll('[data-move]').forEach(b=>b.onclick=()=>playRelative(+b.dataset.move));
+$('#autoReel').onclick=()=>setAuto(!autoplay);
+function setAuto(value){
+ autoplay=value;
  $('#autoReel').textContent=autoplay?'По одной':'Все подряд';
  $('#autoReel').setAttribute('aria-pressed',autoplay)
 }
@@ -425,7 +430,7 @@ function onUI(code){
  if(screen==='reel'){
   if(code==='ArrowLeft'||code==='ArrowRight')playRelative(code==='ArrowLeft'?-1:1);
   if(enter)playRelative(0);
-  if(code==='KeyP')toggleAuto();
+  if(code==='KeyP')setAuto(!autoplay);
   return true
  }
  if(screen==='archive'&&(code==='ArrowLeft'||code==='ArrowRight')){

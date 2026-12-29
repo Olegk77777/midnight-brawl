@@ -426,7 +426,8 @@ h2{font-size:2.35cqw}
 .showcase #tools{display:none}
 .showcase .back{top:auto;bottom:2.7cqh}
 #reelTools{bottom:calc(50% - 26.8 * var(--u));width:calc(84 * var(--u));display:flex;justify-content:center;gap:calc(2 * var(--u));align-items:center}
-.reel-caption{color:#fff0cd;font-size:calc(1.48 * var(--u));text-shadow:0 .15em .3em #000,0 0 .4em #000}
+.reel-caption{width:calc(32 * var(--u));text-align:right;color:#fff0cd;font-size:calc(1.48 * var(--u));text-shadow:0 .15em .3em #000,0 0 .4em #000}
+#autoReel{min-width:10.3em}
 .reel-caption b{font-weight:400;color:var(--gold)}
 .reel-caption span{display:none}
 .transport{display:flex;gap:.55em;font-size:calc(1.35 * var(--u))}
@@ -452,7 +453,7 @@ h2{font-size:2.35cqw}
  .fin-card .still{width:min(41%,15.5cqh)}
  .archive footer{font-size:min(2.93cqw,2.2cqh);letter-spacing:.015em;bottom:max(env(safe-area-inset-bottom),3.4cqh)}
  #reelTools{top:calc(var(--base) + 2dvh);bottom:max(4dvh,env(safe-area-inset-bottom));width:100%;flex-direction:column;gap:4dvh}
- .reel-caption{text-align:center;font-size:min(4.4vw,3dvh)}
+ .reel-caption{width:95%;height:4em;text-align:center;font-size:min(4.4vw,3dvh)}
  .reel-caption span{display:block;font-size:1.34em;margin-top:.7em}
  .transport{font-size:min(3.44vw,2.7dvh);gap:1.1vw}
  .transport button{min-width:11vw;min-height:max(44px,6dvh);padding:.2em 2.1vw}

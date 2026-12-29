@@ -18,27 +18,27 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="preload" href="assets/cover.webp" as="image">
 <link rel="preload" href="assets/logo.webp" as="image">
-<link rel="stylesheet" href="style.css?v=fatal65">
+<link rel="stylesheet" href="style.css?v=fatal65-2">
 <script type="importmap">
 {"imports":{
- "./src/arena.js":"./src/arena.js?v=fatal65",
- "./src/collection.js":"./src/collection.js?v=fatal65",
- "./src/cinema.js":"./src/cinema.js?v=fatal65",
- "./src/props.js":"./src/props.js?v=fatal65",
- "./src/finishers.js":"./src/finishers.js?v=fatal65",
- "./src/iron.js":"./src/iron.js?v=fatal65",
- "./src/frost.js":"./src/frost.js?v=fatal65",
- "./src/current.js":"./src/current.js?v=fatal65",
- "./src/midnight.js":"./src/midnight.js?v=fatal65",
- "./src/keepers.js":"./src/keepers.js?v=fatal65",
- "./src/places.js":"./src/places.js?v=fatal65",
- "./src/atlas.js":"./src/atlas.js?v=fatal65",
- "./src/book.js":"./src/book.js?v=fatal65",
- "./src/combat.js":"./src/combat.js?v=fatal65",
- "./src/input.js":"./src/input.js?v=fatal65",
- "./src/link.js":"./src/link.js?v=fatal65",
- "./src/sound.js":"./src/sound.js?v=fatal65",
- "./src/towers.js":"./src/towers.js?v=fatal65"
+ "./src/arena.js":"./src/arena.js?v=fatal65-2",
+ "./src/collection.js":"./src/collection.js?v=fatal65-2",
+ "./src/cinema.js":"./src/cinema.js?v=fatal65-2",
+ "./src/props.js":"./src/props.js?v=fatal65-2",
+ "./src/finishers.js":"./src/finishers.js?v=fatal65-2",
+ "./src/iron.js":"./src/iron.js?v=fatal65-2",
+ "./src/frost.js":"./src/frost.js?v=fatal65-2",
+ "./src/current.js":"./src/current.js?v=fatal65-2",
+ "./src/midnight.js":"./src/midnight.js?v=fatal65-2",
+ "./src/keepers.js":"./src/keepers.js?v=fatal65-2",
+ "./src/places.js":"./src/places.js?v=fatal65-2",
+ "./src/atlas.js":"./src/atlas.js?v=fatal65-2",
+ "./src/book.js":"./src/book.js?v=fatal65-2",
+ "./src/combat.js":"./src/combat.js?v=fatal65-2",
+ "./src/input.js":"./src/input.js?v=fatal65-2",
+ "./src/link.js":"./src/link.js?v=fatal65-2",
+ "./src/sound.js":"./src/sound.js?v=fatal65-2",
+ "./src/towers.js":"./src/towers.js?v=fatal65-2"
 }}
 </script>
 <script src="src/touch.js" defer></script>
@@ -65,9 +65,17 @@
   </div>
  </div>
  <div id="decision" role="group" aria-label="Выбери фаталити" hidden></div>
- <div id="reelTools" hidden></div>
+ <div id="reelTools" hidden>
+  <div class="reel-caption"></div>
+  <div class="transport">
+   <button data-move="-1" aria-label="Предыдущая">◀</button>
+   <button data-move="0">Ещё раз</button>
+   <button id="autoReel" aria-pressed="false">Все подряд</button>
+   <button data-move="1" aria-label="Следующая">▶</button>
+  </div>
+ </div>
  <div id="guide"></div>
  <div id="note" role="status"></div>
 </main>
-<script type="module" src="src/main.js?v=fatal65"></script>
+<script type="module" src="src/main.js?v=fatal65-2"></script>
 </body></html>

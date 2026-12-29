@@ -1,6 +1,6 @@
 # Бой курантов
 
-**[Играть в браузере](https://olegk77777.github.io/midnight-brawl/?v=fatal65)**
+**[Играть в браузере](https://olegk77777.github.io/midnight-brawl/?v=fatal65-2)**
 
 ![Бой курантов](assets/card.jpg)
 
